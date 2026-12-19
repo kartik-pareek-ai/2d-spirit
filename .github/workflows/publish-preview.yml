@@ -1,0 +1,87 @@
+name: Publish Preview
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Dry-run workflow run id whose artifact should be published"
+        required: true
+        type: string
+      label:
+        description: "Short sample name (letters, digits, hyphens)"
+        required: true
+        default: "preview"
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Download dry-run artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: anime-video-dry-run-${{ inputs.run_id }}
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: _download
+
+      - name: Build Pages site
+        shell: bash
+        run: |
+          set -euo pipefail
+          label="${{ inputs.label }}"
+          if ! [[ "$label" =~ ^[A-Za-z0-9_-]+$ ]]; then
+            echo "invalid label" >&2
+            exit 1
+          fi
+          mkdir -p site/samples
+          if [ -f _download/anime.mp4 ]; then
+            cp _download/anime.mp4 "site/samples/${label}.mp4"
+          elif [ -f _download/dist/anime.mp4 ]; then
+            cp _download/dist/anime.mp4 "site/samples/${label}.mp4"
+          else
+            find _download -maxdepth 3 -type f >&2
+            echo "anime.mp4 not found in artifact" >&2
+            exit 1
+          fi
+          if [ -f _download/report.json ]; then cp _download/report.json "site/samples/${label}.json"; fi
+          cat > site/index.html <<EOF
+          <!doctype html>
+          <html lang="en">
+          <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>Video to Anime preview</title>
+          <style>body{margin:0;background:#111;color:#eee;font-family:system-ui,sans-serif;text-align:center}video{max-height:90vh;max-width:100%;margin:0 auto;display:block}a{color:#8cf}</style>
+          </head>
+          <body>
+          <video src="samples/${label}.mp4" controls autoplay muted playsinline></video>
+          <p><a href="samples/${label}.mp4">Open video directly</a> | <a href="samples/${label}.json">Report</a></p>
+          </body>
+          </html>
+          EOF
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
