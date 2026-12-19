@@ -1,142 +1,160 @@
-IyBBR0VOVFMubWQg4oCUIFZpZGVvIHRvIEFuaW1lCgpHdWlkYW5jZSBmb3IgY29kaW5nIGFnZW50cyB3
-b3JraW5nIGluIGBrYXJ0aWstcGFyZWVrLWFpL3ZpZGVvLXRvLWFuaW1lYC4KCiMjIFNjb3BlIGFuZCBo
-YXJkIHJ1bGVzCgotIFRoaXMgcmVwbyBpcyBzdGFuZGFsb25lLiAqKkRvIG5vdCB0b3VjaCoqIGBrYXJ0
-aWstcGFyZWVrLWFpL2ZhY2VsZXNzLWNoYW5uZWxgCiAgb3IgYGthcnRpay1wYXJlZWstYWkvd2VibWFu
-Z29gIChjb2RlLCBzZWNyZXRzLCB3b3JrZmxvd3MsIHN0YXRlKS4KLSBOZXZlciBjb21taXQgc2VjcmV0
-cywgY29va2llcywgdG9rZW5zLCBgLmVudmAgZmlsZXMsIHJlbmRlcmVkIHZpZGVvcyBvciBidWlsZAog
-IG91dHB1dC4gU2VjcmV0ICoqbmFtZXMqKiBhcmUgZG9jdW1lbnRlZCBpbiBgUkVBRE1FLm1kYDsgdmFs
-dWVzIG9ubHkgbGl2ZSBpbgogIEdpdEh1YiBBY3Rpb25zIHNlY3JldHMuCi0gRG8gbm90IGFzayB0aGUg
-dXNlciB0byBwYXN0ZSBzZWNyZXQgdmFsdWVzIGluIGNoYXQuIFBvaW50IHRoZW0gdG8KICAqKlNldHRp
-bmdzIOKGkiBTZWNyZXRzIGFuZCB2YXJpYWJsZXMg4oaSIEFjdGlvbnMqKi4KLSBEbyBub3QgZWRpdCBg
-c3RhdGUvdXBsb2FkX2xvZy5qc29ubGAsIGBzdGF0ZS9zZWVuLmpzb25gIG9yIGBxdWV1ZS9saW5rcy50
-eHRgCiAgZHVyaW5nIHRlc3RzOyB0ZXN0cyBtdXN0IHVzZSB0ZW1wIHBhdGhzLiBgcHl0ZXN0YCBjcmVh
-dGVzIGFsbCBmaXh0dXJlcyB1bmRlcgogIGB0bXBfcGF0aGAuCi0gTmV2ZXIgcmVtb3ZlIHRoZSByZWFs
-LW1vZGVsIEUyRSB0ZXN0IG9yIHdlYWtlbiBpdHMgYXNzZXJ0aW9ucyB0byBtYWtlIENJIHBhc3MuCgoj
-IyBHaXQgLyBQUiB3b3JrZmxvdwoKLSBXb3JrIG9uIGBmZWF0LzxzaG9ydC1kZXNjPmAsIGBmaXgvPHNo
-b3J0LWRlc2M+YCBvciBgY2hvcmUvPHNob3J0LWRlc2M+YAogIGJyYW5jaGVzLiBEbyBub3Qgd29yayBk
-aXJlY3RseSBvbiBgbWFpbmAuCi0gQ29tbWl0cyB1c2UgY29udmVudGlvbmFsIHN0eWxlOiBgZmVhdDpg
-LCBgZml4OmAsIGBjaG9yZTpgLCBgZG9jczpgLCBgdGVzdDpgLgotIFVzZSBgZ2hgIGZvciBHaXRIdWIg
-b3BlcmF0aW9ucyB3aGVuIGl0IGlzIGF1dGhlbnRpY2F0ZWQ6CiAgYGdoIHByIGNyZWF0ZWAsIGBnaCBw
-ciB2aWV3IDxOPiAtLWNvbW1lbnRzYCwgYGdoIHByIGNoZWNrcyA8Tj5gLAogIGBnaCBhcGkgcmVwb3Mv
-e293bmVyfS97cmVwb30vcHVsbHMve059L2NvbW1lbnRzYCwgYGdoIHByIG1lcmdlYC4KLSBCZWZvcmUg
-Y29tbWl0dGluZyBydW4gdGhlIHByb2plY3QncyBvd24gY2hlY2tzIChzZWUgKipWZXJpZnkqKiBiZWxv
-dykuCi0gTmV2ZXIgZm9yY2UtcHVzaC4gTWVyZ2UgUFJzIG9ubHkgYWZ0ZXIgQ0kgaXMgZ3JlZW4gKG9y
-IGV4cGxhaW4gY2xlYXJseSB3aHkKICBjaGVja3MgY291bGQgbm90IHJ1bikuCgojIyBBcmNoaXRlY3R1
-cmUgaW52YXJpYW50cwoKLSAqKlF1ZXVlIGlzIEZJRk8uKiogYHF1ZXVlL2xpbmtzLnR4dGAgPSBvbmUg
-YGh0dHAocylgIFVSTCBwZXIgbGluZTsgYmxhbmsgbGluZXMKICBhbmQgYCNgIGNvbW1lbnRzIGFyZSBp
-Z25vcmVkLiBMaW5rUXVldWUgcmFpc2VzIG9uIGludmFsaWQgbGluZXMuCi0gKipTdGF0ZSBjaGFuZ2Vz
-IG9ubHkgYWZ0ZXIgcmVhbCBzdWNjZXNzLioqIGBEUllfUlVOPTFgLCBubyBjb21wbGV0ZSBwbGF0Zm9y
-bQogIGNyZWRlbnRpYWxzLCBvciBhIGxvY2FsL3NhbXBsZSBzb3VyY2UgbXVzdCBuZXZlciB0b3VjaCBg
-cXVldWUvbGlua3MudHh0YCwKICBgc2Vlbi5qc29uYCBvciBgdXBsb2FkX2xvZy5qc29ubGAuIGBfc3Rh
-dGVfbW9kZSgpYCBpbiBgdnRhL3BpcGVsaW5lLnB5YCBpcyB0aGUKICBzaW5nbGUgc291cmNlIG9mIHRy
-dXRoLgotICoqVXBsb2FkIGxvZyBtdXN0IG5vdCByZXRhaW4gcHJvY2Vzc2VkIHF1ZXVlIFVSTHMuKiog
-YF9zb3VyY2VfZm9yX2xvZygpYAogIHJlcGxhY2VzIHRoZW0gd2l0aCBgKHJlbW92ZWQgYWZ0ZXIgcHJv
-Y2Vzc2luZylgLgotICoqRmFpbGVkIHF1ZXVlIHNvdXJjZSBzdGF5cyBhdCB0aGUgaGVhZC4qKiBTdG9j
-ayBmYWlsdXJlcyB0cnkgdGhlIG5leHQKICBjYW5kaWRhdGUgKHVwIHRvIGBWVEFfU1RPQ0tfQVRURU1Q
-VFNgKS4gQW4gdXBsb2FkIGZhaWx1cmUga2VlcHMgdGhlIHF1ZXVlIGxpbmsKICB1bmxlc3MgdGhlIG90
-aGVyIHBsYXRmb3JtIGFscmVhZHkgcHVibGlzaGVkLCBpbiB3aGljaCBjYXNlIHRoZSBzb3VyY2UgY291
-bnRzCiAgYXMgdXNlZCB0byBhdm9pZCBkdXBsaWNhdGVzIGFuZCB0aGUgcnVuIHN0aWxsIGZhaWxzLgot
-ICoqV2luZG93IHJ1bGVzLioqIElucHV0cyBgPD0gNTUgc2AgYXJlIHVzZWQgd2hvbGUgKGNhcHBlZCBh
-dCA1NSBzKTsgbG9uZ2VyCiAgaW5wdXRzIGdldCBvbmUgd2luZG93IG9mIGBWVEFfV0lORE9XX1NFQ09O
-RFNgIChkZWZhdWx0IDUyIHMsIG11c3QgYmUgd2l0aGluCiAgNTAtNTUgcywgaGFyZC1jYXBwZWQgYmVs
-b3cgNjAgcykuIFdpbmRvdyBzZWxlY3Rpb24gdXNlcyBhdWRpbyBsb3VkbmVzcyBvbmx5LgotICoqQXVk
-aW8gaXMgb3JpZ2luYWwuKiogTm8gdGV4dC10by1zcGVlY2gsIG5vIHZvaWNlIHJlcGxhY2VtZW50LiBU
-aGUgZmluYWwgbXV4CiAgY3V0cyB0aGUgb3JpZ2luYWwgYXVkaW8gd2luZG93IGFuZCByZS1lbmNvZGVz
-IHRvIEFBQyAoYGFyZXNhbXBsZWAgaXMgbm90IHVzZWQpLgotICoqT3V0cHV0IGNvbnRyYWN0LioqIDEw
-ODB4MTkyMCwgSC4yNjQgSGlnaCB5dXY0MjBwLCBBQUMgNDgga0h6IHN0ZXJlbywKICBgK2Zhc3RzdGFy
-dGAsIGR1cmF0aW9uIGluIGBbVlRBX01JTl9PVVRQVVRfU0VDT05EUywgNjAgcylgIGFuZCB3aXRoaW4g
-MC4yNSBzCiAgb2YgdGhlIHNlbGVjdGVkIHdpbmRvdywgbm9uLXNpbGVudCBhdWRpbywgbm9uLWJsYW5r
-IGZyYW1lcy4KLSAqKkFuaW1lR0FOdjMgaW5wdXRzIGFyZSBOSFdDKiogYFsxLCBILCBXLCAzXWAgaW4g
-YFstMSwgMV1gOyBib3RoIGRpbWVuc2lvbnMKICBtdXN0IGJlIG11bHRpcGxlcyBvZiAxNi4gTG93ZXIt
-cmVzIGF0dGVtcHRzIGFyZSA1NzZ4MTAyNCBhbmQgNDQ4eDc2OC4KICBBdHRlbXB0czogcHJpbWFyeSBz
-dHlsZSBhdCA3MjB4MTI4MCDihpIgc2FtZSBzdHlsZSBhdCBsb3dlciByZXMg4oaSIG5leHQgc3R5bGUg
-YXQKICBsb3dlc3QgcmVzLiBNb2RlbCBmaWxlcyBhcmUgU0hBLTI1NiB2ZXJpZmllZDsgYSBtaXNtYXRj
-aCBmb3JjZXMgcmUtZG93bmxvYWQuCi0gKipUZW1wb3JhcnkgcHVibGljIGFzc2V0IGZvciBJbnN0YWdy
-YW0qKiBpcyBhIEdpdEh1YiBwcmVyZWxlYXNlIGFzc2V0IGNyZWF0ZWQKICBpbiBgR2l0SHViUmVsZWFz
-ZVN0b3JlLmNyZWF0ZV9hbmRfdXBsb2FkYDsgaXQgbXVzdCBiZSBkZWxldGVkIGluIGEgYGZpbmFsbHlg
-CiAgYmxvY2sgZXZlbiB3aGVuIHB1Ymxpc2hpbmcgZmFpbHMuIE5ldmVyIGxlYXZlIGEgcHVibGljIHJl
-bGVhc2UgYmVoaW5kLgotICoqRHJ5LXJ1biBtdXN0IG5vdCByZXF1aXJlIG5ldHdvcmsuKiogVXBsb2Fk
-IGZ1bmN0aW9ucyByZXR1cm4gZHJ5LXJ1biBiZWZvcmUKICBhbnkgSFRUUCBjYWxsLiBEbyBub3QgYWRk
-IG5ldHdvcmstZGVwZW5kZW50IHdvcmsgdG8gbWV0YWRhdGEgYnVpbGRpbmcuCi0gKipObyBzZWNyZXRz
-IGluIGxvZ3MuKiogQWxsIEdyYXBoIEFQSSB0b2tlbnMgZ28gaW4gYEF1dGhvcml6YXRpb25gIGhlYWRl
-cnMsCiAgbmV2ZXIgcXVlcnkgcGFyYW1zLiB5dC1kbHAvR29vZ2xlIHRva2VucyBhcmUgb25seSBpbiBy
-ZXF1ZXN0IGJvZGllcy9oZWFkZXJzLgogIEVycm9ycyB0cnVuY2F0ZSByZXNwb25zZSBib2RpZXM7IFVS
-THMgYXJlIHN0cmlwcGVkIG9mIHF1ZXJ5IHN0cmluZ3MgYmVmb3JlCiAgbG9nZ2luZy4KCiMjIE1vZHVs
-ZSBtYXAKCnwgTW9kdWxlIHwgUmVzcG9uc2liaWxpdHkgfAp8IC0tLSB8IC0tLSB8CnwgYHZ0YS9jb25m
-aWcucHlgIHwgYFNldHRpbmdzYCBkYXRhY2xhc3MsIGVudiBwYXJzaW5nLCBvdXRwdXQgY29uc3RhbnRz
-IHwKfCBgdnRhL3F1ZXVlLnB5YCwgYHZ0YS9zZWVuLnB5YCwgYHZ0YS9mc3V0aWwucHlgIHwgRklGTyBx
-dWV1ZSwgc2Vlbi5qc29uLCBhdG9taWMgd3JpdGVzIHwKfCBgdnRhL2F1ZGlvX3dpbmRvdy5weWAgfCBg
-Y2hvb3NlX3dpbmRvdygpYCBwdXJlIGxvZ2ljLCBQQ00gZGVjb2RlLCBXQVYgY3V0IHwKfCBgdnRhL2Fj
-cXVpcmUucHlgIHwgYFNvdXJjZUl0ZW1gLCBgQWNxdWlyZWRNZWRpYWAsIGxvY2FsL3N0b2NrL3F1ZXVl
-IGFjcXVpc2l0aW9uLCB5dC1kbHArUE9ULCBjb2JhbHQsIGRpcmVjdCBjaGFpbiB8CnwgYHZ0YS9zdG9j
-ay5weWAgfCBQZXhlbHMvUGl4YWJheSBwYXJzaW5nLCBmZXRjaCwgZmlsdGVyLCByYW5rIHwKfCBgdnRh
-L21lZGlhLnB5YCB8IGZmcHJvYmUsIHByZXByb2Nlc3MsIG11eCwgcXVhbGl0eSBnYXRlLCBhdWRpbyBj
-b3JyZWxhdGlvbiB8CnwgYHZ0YS9hbmltYXRlLnB5YCB8IGBTVFlMRVNgLCBgcGlja19zdHlsZV9vcmRl
-cmAsIGBwbGFuX2FuaW1hdGlvbl9hdHRlbXB0c2AsIGBlbnN1cmVfbW9kZWxgLCBgQW5pbWVTdHlsaXpl
-cmAsIGBhbmltYXRlX3dpdGhfZmFsbGJhY2tgIHwKfCBgdnRhL3VwbG9hZC5weWAgfCBNZXRhZGF0YSwg
-WW91VHViZSByZXN1bWFibGUsIEluc3RhZ3JhbSBSZWVscywgYHVwbG9hZF9hbGxgLCBkcnktcnVuIHwK
-fCBgdnRhL3JlbGVhc2Vfc3RvcmUucHlgIHwgVGVtcG9yYXJ5IEdpdEh1YiByZWxlYXNlIGFzc2V0IGNy
-ZWF0ZS91cGxvYWQvZGVsZXRlIHwKfCBgdnRhL3BpcGVsaW5lLnB5YCB8IGBydW5fcGlwZWxpbmVgLCBz
-dGF0ZSB0cmFuc2l0aW9ucywgQ0xJIHwKCiMjIFZlcmlmeQoKYGBgYmFzaAojIExvY2FsIHNldHVwIChQ
-eXRob24gMy4xMjsgZmZtcGVnL2ZmcHJvYmUgbXVzdCBiZSBvbiBQQVRIKQpweXRob24gLW0gdmVudiAu
-dmVudiAmJiBzb3VyY2UgLnZlbnYvYmluL2FjdGl2YXRlCnBpcCBpbnN0YWxsIC1yIHJlcXVpcmVtZW50
-cy1kZXYudHh0CgojIEZhc3QgdW5pdCB0ZXN0cyAoOTUgdGVzdHMsIG5vIG5ldHdvcmssIH4xNSBzKQpw
-eXRlc3QgLXEgLW0gIm5vdCBlMmUiCgojIFJlYWwgZW5kLXRvLWVuZCBzYW1wbGUsIHJlYWwgQW5pbWVH
-QU52MyBPTk5YLCBkcnktcnVuIHVwbG9hZHMgKH4xLTMgbWluKQpEUllfUlVOPTEgcHl0ZXN0IC1xIC1t
-IGUyZSAtcwoKIyBGdWxsIENJIGVxdWl2YWxlbnQKRFJZX1JVTj0xIHB5dGVzdCAtcQpgYGAKCk1vZGVs
-IGNhY2hlOiBgfi8uY2FjaGUvdnRhLW1vZGVsc2AgKG92ZXJyaWRlIHdpdGggYFZUQV9NT0RFTFNfRElS
-YCkuIENJIGNhY2hlcwp0aGlzIHBhdGggd2l0aCBrZXkgYHZ0YS1tb2RlbHMtdjEtPG9zPi08aGFzaEZp
-bGVzKCd2dGEvYW5pbWF0ZS5weScpPmAuIEJ1bXAgdGhlCmtleSBwcmVmaXggYWZ0ZXIgYWRkaW5nL3Jl
-bW92aW5nIG1vZGVsIGZpbGVzLiBPbiBhIGZyZXNoIG1hY2hpbmUgd2l0aCBuZXR3b3JrCmFjY2Vzcywg
-dGhlIEUyRSB0ZXN0IGRvd25sb2FkcyBhbmQgY2hlY2tzdW0tdmVyaWZpZXMgdGhlIEhheWFvIG1vZGVs
-LgoKIyMgQ0kgYW5kIGRhaWx5IHdvcmtmbG93CgotIGAuZ2l0aHViL3dvcmtmbG93cy9jaS55bWxgOiBv
-biBgcHVsbF9yZXF1ZXN0YCwgYHB1c2hgIHRvIGBtYWluYCwKICBgd29ya2Zsb3dfZGlzcGF0Y2hgLiBS
-dW5zIHVuaXQgdGVzdHMsIHRoZW4gdGhlIHJlYWwgc2FtcGxlIEUyRSB3aXRoCiAgYERSWV9SVU49MWAu
-IEpvYiB0aW1lb3V0IDQ1IG1pbi4KLSBgLmdpdGh1Yi93b3JrZmxvd3MvZGFpbHktdmlkZW8ueW1sYDog
-Y3JvbiBgMzAgMTIgKiAqICpgICgxODowMCBJU1QpIGFuZAogIGB3b3JrZmxvd19kaXNwYXRjaGAgKGBz
-b3VyY2VgOiBhdXRvL3F1ZXVlL3N0b2NrL3NhbXBsZTsgYGRyeV9ydW5gOgogIGZhbHNlL3RydWUpLiBC
-dWlsZHMgdGhlIGJndXRpbCBQT1QgcHJvdmlkZXIgdGFnIGAyLjAuMmAgaW4gc2NyaXB0IG1vZGUsIHNl
-dHMKICBgUE9UX1NFUlZFUl9IT01FYCwgY2FjaGVzIG1vZGVscywgcnVucyBgcHl0aG9uMyAtbSB2dGEu
-cGlwZWxpbmVgLCB1cGxvYWRzIHRoZQogIGRyeS1ydW4gYXJ0aWZhY3Qgd2hlbiBgZHJ5X3J1bj0xYCwg
-Y29tbWl0cyB0aGUgdGhyZWUgc3RhdGUgZmlsZXMgd2hlbgogIGBzdGF0ZV9kaXJ0eT0xYCwgYW5kIGRl
-bGV0ZXMgYGJ1aWxkL2AsIGB0b29scy9gLCBgZGlzdC9gIGF0IHRoZSBlbmQuCi0gUmVxdWlyZWQgd29y
-a2Zsb3cgcGVybWlzc2lvbnM6IGBjb250ZW50czogd3JpdGVgIGZvciBzdGF0ZSBwdXNoIGFuZCByZWxl
-YXNlCiAgYXNzZXRzLiBSZXBvIEFjdGlvbnMgc2V0dGluZ3MgbXVzdCBhbGxvdyByZWFkL3dyaXRlIHdv
-cmtmbG93IHBlcm1pc3Npb25zLgoKIyMgU2VjcmV0cyBhbmQgdmFyaWFibGVzCgpEb2N1bWVudGVkIHdp
-dGggc2V0dXAgc3RlcHMgaW4gYFJFQURNRS5tZGAuIFNlY3JldCBuYW1lcyAobmV2ZXIgdmFsdWVzKToK
-Ci0gYFlPVVRVQkVfQ0xJRU5UX0lEYCwgYFlPVVRVQkVfQ0xJRU5UX1NFQ1JFVGAsIGBZT1VUVUJFX1JF
-RlJFU0hfVE9LRU5gCi0gYElOU1RBR1JBTV9CVVNJTkVTU19BQ0NPVU5UX0lEYCwgYElOU1RBR1JBTV9B
-Q0NFU1NfVE9LRU5gCi0gYFBFWEVMU19BUElfS0VZYCwgYFBJWEFCQVlfQVBJX0tFWWAKLSBPcHRpb25h
-bDogYFlURExQX0NPT0tJRVNfQjY0YCAob3IgYFlURExQX0NPT0tJRVNgKSwgYENPQkFMVF9BUElfS0VZ
-YAotIEF1dG9tYXRpYzogYEdJVEhVQl9UT0tFTmAgKG5vdCBhIHVzZXItbWFuYWdlZCBzZWNyZXQpCgpS
-ZXBvc2l0b3J5IHZhcmlhYmxlczogYFZUQV9TVFlMRWAsIGBWVEFfU01PT1RISU5HYCwgYFlPVVRVQkVf
-UFJJVkFDWV9TVEFUVVNgLApgWVRETFBfUExBWUVSX0NMSUVOVFNgLCBgQ09CQUxUX0FQSV9VUkxgLCBg
-SUdfR1JBUEhfQVBJX1ZFUlNJT05gLApgSUdfR1JBUEhfQkFTRV9VUkxgLgoKV2hlbiBhZGRpbmcgYSBz
-ZWNyZXQsIGVudiB2YXIgb3IgcmVwbyB2YXJpYWJsZSwgdXBkYXRlICoqYWxsKiogb2Y6CmBSRUFETUUu
-bWRgIChzZXR1cCArIGVudiB0YWJsZSksIHRoaXMgZmlsZSBpZiBpdCBhZmZlY3RzIGludmFyaWFudHMs
-CmAuZ2l0aHViL3dvcmtmbG93cy9kYWlseS12aWRlby55bWxgLCBgdnRhL2NvbmZpZy5weWAgb3IgYHZ0
-YS91cGxvYWQucHlgLCBhbmQKYHRlc3RzL3Rlc3Rfd29ya2Zsb3dzLnB5YCB3aGVyZSByZWxldmFudC4K
-CiMjIENvbW1vbiBjaGFuZ2VzCgotICoqTmV3IGFuaW1lIHN0eWxlOioqIGFkZCBhIGBTdHlsZVNwZWNg
-IHdpdGggZmlsZW5hbWUvVVJML1NIQS0yNTYgdG8gYFNUWUxFU2AKICBpbiBgdnRhL2FuaW1hdGUucHlg
-LCBhcHBlbmQgdG8gYFNUWUxFX09SREVSYCwgdXBkYXRlIGBSRUFETUUubWRgIG1vZGVsIHRhYmxlCiAg
-YW5kIHRlc3RzLiBEbyBub3QgaGFyZGNvZGUgaG9zdC1zcGVjaWZpYyBkb3dubG9hZCBsb2dpYyBlbHNl
-d2hlcmUuCi0gKipDaGFuZ2Ugd2luZG93IGxlbmd0aDoqKiBzZXQgYFZUQV9XSU5ET1dfU0VDT05EU2Ag
-KG11c3Qgc3RheSBpbiA1MC01NSBzKSBvcgogIGNoYW5nZSBgdnRhL2NvbmZpZy5weWAgZGVmYXVsdHM7
-IHVwZGF0ZSBgdGVzdHMvdGVzdF9hdWRpb193aW5kb3cucHlgIGFuZCBSRUFETUUuCi0gKipDaGFuZ2Ug
-c3RvY2sgcmFua2luZzoqKiBlZGl0IGBfZmlsZV9yYW5rYC9gX2NhbmRpZGF0ZV9yYW5rYCBpbgogIGB2
-dGEvc3RvY2sucHlgOyBrZWVwIHRlc3RzIGZvciBwb3J0cmFpdC9IRCBwcmVmZXJlbmNlIGFuZCBzZWVu
-IGZpbHRlcmluZy4KLSAqKkNoYW5nZSBzdGF0ZSBwb2xpY3k6KiogZWRpdCBgcnVuX3BpcGVsaW5lKClg
-L2Bfc3RhdGVfbW9kZSgpYCBpbgogIGB2dGEvcGlwZWxpbmUucHlgIGFuZCB1cGRhdGUgYHRlc3RzL3Rl
-c3RfcGlwZWxpbmVfc3RhdGUucHlgIGZpcnN0LgotICoqVXBsb2FkIEFQSSBjaGFuZ2VzOioqIGtlZXAg
-dGhlIG5vLW5ldHdvcmsgZHJ5LXJ1biBwYXRoIGFuZCByZWxlYXNlIGNsZWFudXAKICBgZmluYWxseWA7
-IHVwZGF0ZSBgdGVzdHMvdGVzdF91cGxvYWQucHlgIGZha2UgSFRUUCB0ZXN0cy4gUmVhbCBBUEkgZGV0
-YWlscyBjYW4KICBvbmx5IGJlIGZ1bGx5IHZlcmlmaWVkIHdpdGggY3JlZGVudGlhbHMsIHNvIHN0YXRl
-IHRoYXQgY2xlYXJseSBpbiB0aGUgUFIuCgojIyBCcmFuY2gvUFIgY2hlY2tsaXN0CgotIFsgXSBCcmFu
-Y2ggbmFtZSBpcyBgZmVhdC8uLi5gLCBgZml4Ly4uLmAsIG9yIGBjaG9yZS8uLi5gCi0gWyBdIGBweXRl
-c3QgLXEgLW0gIm5vdCBlMmUiYCBwYXNzZXMgbG9jYWxseQotIFsgXSBgcHl0ZXN0IC1xIC1tIGUyZSAt
-c2AgcGFzc2VzIGxvY2FsbHkgZm9yIG1lZGlhL2FuaW1hdGlvbi9waXBlbGluZSBjaGFuZ2VzCi0gWyBd
-IENJIGlzIGdyZWVuIG9uIHRoZSBQUgotIFsgXSBSRUFETUUvQUdFTlRTIHVwZGF0ZWQgaWYgYmVoYXZp
-b3IsIHNlY3JldHMgb3Igc2V0dXAgY2hhbmdlZAotIFsgXSBObyBzZWNyZXRzLCBjb29raWVzLCB2aWRl
-b3MsIGJ1aWxkIGFydGlmYWN0cyBvciB0ZW1wIGZpbGVzIHN0YWdlZAotIFsgXSBQUiBkZXNjcmlwdGlv
-biBsaXN0cyB3aGF0IHdhcyB2ZXJpZmllZCBhbmQgd2hhdCBzdGlsbCBuZWVkcyByZWFsIGNyZWRlbnRp
-YWxzCg==
+# AGENTS.md — Video to Anime
+
+Guidance for coding agents working in `kartik-pareek-ai/video-to-anime`.
+
+## Scope and hard rules
+
+- This repo is standalone. **Do not touch** `kartik-pareek-ai/faceless-channel`
+  or `kartik-pareek-ai/webmango` (code, secrets, workflows, state).
+- Never commit secrets, cookies, tokens, `.env` files, rendered videos or build
+  output. Secret **names** are documented in `README.md`; values only live in
+  GitHub Actions secrets.
+- Do not ask the user to paste secret values in chat. Point them to
+  **Settings → Secrets and variables → Actions**.
+- Do not edit `state/upload_log.jsonl`, `state/seen.json` or `queue/links.txt`
+  during tests; tests must use temp paths. `pytest` creates all fixtures under
+  `tmp_path`.
+- Never remove the real-model E2E test or weaken its assertions to make CI pass.
+
+## Git / PR workflow
+
+- Work on `feat/<short-desc>`, `fix/<short-desc>` or `chore/<short-desc>`
+  branches. Do not work directly on `main`.
+- Commits use conventional style: `feat:`, `fix:`, `chore:`, `docs:`, `test:`.
+- Use `gh` for GitHub operations when it is authenticated:
+  `gh pr create`, `gh pr view <N> --comments`, `gh pr checks <N>`,
+  `gh api repos/{owner}/{repo}/pulls/{N}/comments`, `gh pr merge`.
+- Before committing run the project's own checks (see **Verify** below).
+- Never force-push. Merge PRs only after CI is green (or explain clearly why
+  checks could not run).
+
+## Architecture invariants
+
+- **Queue is FIFO.** `queue/links.txt` = one `http(s)` URL per line; blank lines
+  and `#` comments are ignored. LinkQueue raises on invalid lines.
+- **State changes only after real success.** `DRY_RUN=1`, no complete platform
+  credentials, or a local/sample source must never touch `queue/links.txt`,
+  `seen.json` or `upload_log.jsonl`. `_state_mode()` in `vta/pipeline.py` is the
+  single source of truth.
+- **Upload log must not retain processed queue URLs.** `_source_for_log()`
+  replaces them with `(removed after processing)`.
+- **Failed queue source stays at the head.** Stock failures try the next
+  candidate (up to `VTA_STOCK_ATTEMPTS`). An upload failure keeps the queue link
+  unless the other platform already published, in which case the source counts
+  as used to avoid duplicates and the run still fails.
+- **Window rules.** Inputs `<= 55 s` are used whole (capped at 55 s); longer
+  inputs get one window of `VTA_WINDOW_SECONDS` (default 52 s, must be within
+  50-55 s, hard-capped below 60 s). Window selection uses audio loudness only.
+- **Audio is original.** No text-to-speech, no voice replacement. The final mux
+  cuts the original audio window and re-encodes to AAC (`aresample` is not used).
+- **Output contract.** 1080x1920, H.264 High yuv420p, AAC 48 kHz stereo,
+  `+faststart`, duration in `[VTA_MIN_OUTPUT_SECONDS, 60 s)` and within 0.25 s
+  of the selected window, non-silent audio, non-blank frames.
+- **AnimeGANv3 inputs are NHWC** `[1, H, W, 3]` in `[-1, 1]`; both dimensions
+  must be multiples of 16. Lower-res attempts are 576x1024 and 448x768.
+  Attempts: primary style at 720x1280 → same style at lower res → next style at
+  lowest res. Model files are SHA-256 verified; a mismatch forces re-download.
+- **Temporary public asset for Instagram** is a GitHub prerelease asset created
+  in `GitHubReleaseStore.create_and_upload`; it must be deleted in a `finally`
+  block even when publishing fails. Never leave a public release behind.
+- **Dry-run must not require network.** Upload functions return dry-run before
+  any HTTP call. Do not add network-dependent work to metadata building.
+- **No secrets in logs.** All Graph API tokens go in `Authorization` headers,
+  never query params. yt-dlp/Google tokens are only in request bodies/headers.
+  Errors truncate response bodies; URLs are stripped of query strings before
+  logging.
+
+## Module map
+
+| Module | Responsibility |
+| --- | --- |
+| `vta/config.py` | `Settings` dataclass, env parsing, output constants |
+| `vta/queue.py`, `vta/seen.py`, `vta/fsutil.py` | FIFO queue, seen.json, atomic writes |
+| `vta/audio_window.py` | `choose_window()` pure logic, PCM decode, WAV cut |
+| `vta/acquire.py` | `SourceItem`, `AcquiredMedia`, local/stock/queue acquisition, yt-dlp+POT, cobalt, direct chain |
+| `vta/stock.py` | Pexels/Pixabay parsing, fetch, filter, rank |
+| `vta/media.py` | ffprobe, preprocess, mux, quality gate, audio correlation |
+| `vta/animate.py` | `STYLES`, `pick_style_order`, `plan_animation_attempts`, `ensure_model`, `AnimeStylizer`, `animate_with_fallback` |
+| `vta/upload.py` | Metadata, YouTube resumable, Instagram Reels, `upload_all`, dry-run |
+| `vta/release_store.py` | Temporary GitHub release asset create/upload/delete |
+| `vta/pipeline.py` | `run_pipeline`, state transitions, CLI |
+
+## Verify
+
+```bash
+# Local setup (Python 3.12; ffmpeg/ffprobe must be on PATH)
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+
+# Fast unit tests (95 tests, no network, ~15 s)
+pytest -q -m "not e2e"
+
+# Real end-to-end sample, real AnimeGANv3 ONNX, dry-run uploads (~1-3 min)
+DRY_RUN=1 pytest -q -m e2e -s
+
+# Full CI equivalent
+DRY_RUN=1 pytest -q
+```
+
+Model cache: `~/.cache/vta-models` (override with `VTA_MODELS_DIR`). CI caches
+this path with key `vta-models-v1-<os>-<hashFiles('vta/animate.py')>`. Bump the
+key prefix after adding/removing model files. On a fresh machine with network
+access, the E2E test downloads and checksum-verifies the Hayao model.
+
+## CI and daily workflow
+
+- `.github/workflows/ci.yml`: on `pull_request`, `push` to `main`,
+  `workflow_dispatch`. Runs unit tests, then the real sample E2E with
+  `DRY_RUN=1`. Job timeout 45 min.
+- `.github/workflows/daily-video.yml`: cron `30 12 * * *` (18:00 IST) and
+  `workflow_dispatch` (`source`: auto/queue/stock/sample; `dry_run`:
+  false/true). Builds the bgutil POT provider tag `2.0.2` in script mode, sets
+  `POT_SERVER_HOME`, caches models, runs `python3 -m vta.pipeline`, uploads the
+  dry-run artifact when `dry_run=1`, commits the three state files when
+  `state_dirty=1`, and deletes `build/`, `tools/`, `dist/` at the end.
+- Required workflow permissions: `contents: write` for state push and release
+  assets. Repo Actions settings must allow read/write workflow permissions.
+
+## Secrets and variables
+
+Documented with setup steps in `README.md`. Secret names (never values):
+
+- `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, `YOUTUBE_REFRESH_TOKEN`
+- `INSTAGRAM_BUSINESS_ACCOUNT_ID`, `INSTAGRAM_ACCESS_TOKEN`
+- `PEXELS_API_KEY`, `PIXABAY_API_KEY`
+- Optional: `YTDLP_COOKIES_B64` (or `YTDLP_COOKIES`), `COBALT_API_KEY`
+- Automatic: `GITHUB_TOKEN` (not a user-managed secret)
+
+Repository variables: `VTA_STYLE`, `VTA_SMOOTHING`, `YOUTUBE_PRIVACY_STATUS`,
+`YTDLP_PLAYER_CLIENTS`, `COBALT_API_URL`, `IG_GRAPH_API_VERSION`,
+`IG_GRAPH_BASE_URL`.
+
+When adding a secret, env var or repo variable, update **all** of:
+`README.md` (setup + env table), this file if it affects invariants,
+`.github/workflows/daily-video.yml`, `vta/config.py` or `vta/upload.py`, and
+`tests/test_workflows.py` where relevant.
+
+## Common changes
+
+- **New anime style:** add a `StyleSpec` with filename/URL/SHA-256 to `STYLES`
+  in `vta/animate.py`, append to `STYLE_ORDER`, update `README.md` model table
+  and tests. Do not hardcode host-specific download logic elsewhere.
+- **Change window length:** set `VTA_WINDOW_SECONDS` (must stay in 50-55 s) or
+  change `vta/config.py` defaults; update `tests/test_audio_window.py` and README.
+- **Change stock ranking:** edit `_file_rank`/`_candidate_rank` in
+  `vta/stock.py`; keep tests for portrait/HD preference and seen filtering.
+- **Change state policy:** edit `run_pipeline()`/`_state_mode()` in
+  `vta/pipeline.py` and update `tests/test_pipeline_state.py` first.
+- **Upload API changes:** keep the no-network dry-run path and release cleanup
+  `finally`; update `tests/test_upload.py` fake HTTP tests. Real API details can
+  only be fully verified with credentials, so state that clearly in the PR.
+
+## Branch/PR checklist
+
+- [ ] Branch name is `feat/...`, `fix/...`, or `chore/...`
+- [ ] `pytest -q -m "not e2e"` passes locally
+- [ ] `pytest -q -m e2e -s` passes locally for media/animation/pipeline changes
+- [ ] CI is green on the PR
+- [ ] README/AGENTS updated if behavior, secrets or setup changed
+- [ ] No secrets, cookies, videos, build artifacts or temp files staged
+- [ ] PR description lists what was verified and what still needs real credentials

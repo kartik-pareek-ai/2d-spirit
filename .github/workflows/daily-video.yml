@@ -1,1 +1,153 @@
-bmFtZTogRGFpbHkgVmlkZW8KCm9uOgogIHNjaGVkdWxlOgogICAgIyAxMjozMCBVVEMgPSAxODowMCBJU1QsIGV2ZXJ5IGRheS4KICAgIC0gY3JvbjogIjMwIDEyICogKiAqIgogIHdvcmtmbG93X2Rpc3BhdGNoOgogICAgaW5wdXRzOgogICAgICBzb3VyY2U6CiAgICAgICAgZGVzY3JpcHRpb246ICJTb3VyY2U6IGF1dG8gPSBxdWV1ZSBmaXJzdCwgdGhlbiBzdG9jayIKICAgICAgICB0eXBlOiBjaG9pY2UKICAgICAgICBkZWZhdWx0OiBhdXRvCiAgICAgICAgb3B0aW9uczogW2F1dG8sIHF1ZXVlLCBzdG9jaywgc2FtcGxlXQogICAgICBkcnlfcnVuOgogICAgICAgIGRlc2NyaXB0aW9uOiAiRm9yY2UgZHJ5LXJ1biB1cGxvYWRzIGFuZCBsZWF2ZSBzdGF0ZSB1bmNoYW5nZWQiCiAgICAgICAgdHlwZTogY2hvaWNlCiAgICAgICAgZGVmYXVsdDogImZhbHNlIgogICAgICAgIG9wdGlvbnM6IFsiZmFsc2UiLCAidHJ1ZSJdCiAgICAgIHN0eWxlOgogICAgICAgIGRlc2NyaXB0aW9uOiAiQW5pbWUgc3R5bGU7IGRlZmF1bHQgPSByZXBvIHZhcmlhYmxlIFZUQV9TVFlMRSAob3IgaGF5YW8pIgogICAgICAgIHR5cGU6IGNob2ljZQogICAgICAgIGRlZmF1bHQ6IGRlZmF1bHQKICAgICAgICBvcHRpb25zOiBbZGVmYXVsdCwgaGF5YW8sIHNoaW5rYWksIGpwX2ZhY2VdCiAgICAgIHNtb290aGluZzoKICAgICAgICBkZXNjcmlwdGlvbjogIlByZXZpb3VzLWZyYW1lIGJsZW5kIDAtMC42OyBlbXB0eSA9IHJlcG8gdmFyaWFibGUgVlRBX1NNT09USElORyAob3IgMC4yNSkiCiAgICAgICAgdHlwZTogc3RyaW5nCiAgICAgICAgZGVmYXVsdDogIiIKCnBlcm1pc3Npb25zOgogIGNvbnRlbnRzOiB3cml0ZQoKY29uY3VycmVuY3k6CiAgZ3JvdXA6IGRhaWx5LXZpZGVvCiAgY2FuY2VsLWluLXByb2dyZXNzOiBmYWxzZQoKam9iczoKICBtYWtlLXZpZGVvOgogICAgbmFtZTogTWFrZSBhbmQgdXBsb2FkIGFuaW1lIHZpZGVvCiAgICBydW5zLW9uOiB1YnVudHUtbGF0ZXN0CiAgICB0aW1lb3V0LW1pbnV0ZXM6IDE4MAogICAgc3RlcHM6CiAgICAgIC0gbmFtZTogQ2hlY2tvdXQKICAgICAgICB1c2VzOiBhY3Rpb25zL2NoZWNrb3V0QHY0CiAgICAgICAgd2l0aDoKICAgICAgICAgIGZldGNoLWRlcHRoOiAwCgogICAgICAtIG5hbWU6IFNldCB1cCBQeXRob24KICAgICAgICB1c2VzOiBhY3Rpb25zL3NldHVwLXB5dGhvbkB2NQogICAgICAgIHdpdGg6CiAgICAgICAgICBweXRob24tdmVyc2lvbjogIjMuMTIiCiAgICAgICAgICBjYWNoZTogcGlwCiAgICAgICAgICBjYWNoZS1kZXBlbmRlbmN5LXBhdGg6IHJlcXVpcmVtZW50cy50eHQKCiAgICAgIC0gbmFtZTogU2V0IHVwIE5vZGUuanMgKHl0LWRscCBQTyB0b2tlbnMgYW5kIEpTIHJ1bnRpbWUpCiAgICAgICAgdXNlczogYWN0aW9ucy9zZXR1cC1ub2RlQHY0CiAgICAgICAgd2l0aDoKICAgICAgICAgIG5vZGUtdmVyc2lvbjogIjIyIgoKICAgICAgLSBuYW1lOiBJbnN0YWxsIGZmbXBlZwogICAgICAgIHJ1bjogfAogICAgICAgICAgc2V0IC1ldW8gcGlwZWZhaWwKICAgICAgICAgIHN1ZG8gYXB0LWdldCB1cGRhdGUKICAgICAgICAgIHN1ZG8gYXB0LWdldCBpbnN0YWxsIC15IC0tbm8taW5zdGFsbC1yZWNvbW1lbmRzIGZmbXBlZwogICAgICAgICAgZmZtcGVnIC12ZXJzaW9uIHwgaGVhZCAtbiAxCiAgICAgICAgICBmZnByb2JlIC12ZXJzaW9uIHwgaGVhZCAtbiAxCgogICAgICAtIG5hbWU6IEluc3RhbGwgUHl0aG9uIGRlcGVuZGVuY2llcwogICAgICAgIHJ1bjogfAogICAgICAgICAgc2V0IC1ldW8gcGlwZWZhaWwKICAgICAgICAgIHB5dGhvbiAtbSBwaXAgaW5zdGFsbCAtLXVwZ3JhZGUgcGlwCiAgICAgICAgICBwaXAgaW5zdGFsbCAtciByZXF1aXJlbWVudHMudHh0CiAgICAgICAgICBweXRob24gLW0geXRfZGxwIC0tdmVyc2lvbgoKICAgICAgLSBuYW1lOiBCdWlsZCBiZ3V0aWwgUE8tdG9rZW4gcHJvdmlkZXIgKHNjcmlwdCBtb2RlKQogICAgICAgIHJ1bjogfAogICAgICAgICAgc2V0IC1ldW8gcGlwZWZhaWwKICAgICAgICAgIGdpdCBjbG9uZSAtLWRlcHRoIDEgLS1icmFuY2ggMi4wLjIgaHR0cHM6Ly9naXRodWIuY29tL0JyYWluaWNpc20vYmd1dGlsLXl0ZGxwLXBvdC1wcm92aWRlci5naXQgdG9vbHMvYmd1dGlsLXl0ZGxwLXBvdC1wcm92aWRlcgogICAgICAgICAgY2QgdG9vbHMvYmd1dGlsLXl0ZGxwLXBvdC1wcm92aWRlci9zZXJ2ZXIKICAgICAgICAgIG5wbSBjaQogICAgICAgICAgbnB4IHRzYwogICAgICAgICAgdGVzdCAtZiBidWlsZC9nZW5lcmF0ZV9vbmNlLmpzCgogICAgICAtIG5hbWU6IENhY2hlIEFuaW1lR0FOdjMgbW9kZWxzCiAgICAgICAgdXNlczogYWN0aW9ucy9jYWNoZUB2NAogICAgICAgIHdpdGg6CiAgICAgICAgICBwYXRoOiB+Ly5jYWNoZS92dGEtbW9kZWxzCiAgICAgICAgICBrZXk6IHZ0YS1tb2RlbHMtdjEtJHt7IHJ1bm5lci5vcyB9fS0ke3sgaGFzaEZpbGVzKCd2dGEvYW5pbWF0ZS5weScpIH19CgogICAgICAtIG5hbWU6IFJ1biBwaXBlbGluZQogICAgICAgIGlkOiBydW4KICAgICAgICBlbnY6CiAgICAgICAgICAjIERSWV9SVU49MSBmb3JjZXMgZHJ5LXJ1bi4gVW5zZXQvMCBzdGlsbCBkcnktcnVucyBhbnkgcGxhdGZvcm0gd2hvc2UKICAgICAgICAgICMgc2VjcmV0cyBhcmUgbWlzc2luZywgYW5kIGxlYXZlcyBzdGF0ZSB1bmNoYW5nZWQgaWYgbm8gcGxhdGZvcm0gaGFzIGtleXMuCiAgICAgICAgICBEUllfUlVOOiAke3sgZ2l0aHViLmV2ZW50LmlucHV0cy5kcnlfcnVuID09ICd0cnVlJyAmJiAnMScgfHwgJzAnIH19CiAgICAgICAgICBWVEFfU1RZTEU6ICR7eyBnaXRodWIuZXZlbnQuaW5wdXRzLnN0eWxlICE9ICcnICYmIGdpdGh1Yi5ldmVudC5pbnB1dHMuc3R5bGUgIT0gJ2RlZmF1bHQnICYmIGdpdGh1Yi5ldmVudC5pbnB1dHMuc3R5bGUgfHwgdmFycy5WVEFfU1RZTEUgfHwgJ2hheWFvJyB9fQogICAgICAgICAgVlRBX1NNT09USElORzogJHt7IGdpdGh1Yi5ldmVudC5pbnB1dHMuc21vb3RoaW5nICE9ICcnICYmIGdpdGh1Yi5ldmVudC5pbnB1dHMuc21vb3RoaW5nIHx8IHZhcnMuVlRBX1NNT09USElORyB8fCAnMC4yNScgfX0KICAgICAgICAgIFlPVVRVQkVfUFJJVkFDWV9TVEFUVVM6ICR7eyB2YXJzLllPVVRVQkVfUFJJVkFDWV9TVEFUVVMgfHwgJ3B1YmxpYycgfX0KICAgICAgICAgIFlURExQX1BMQVlFUl9DTElFTlRTOiAke3sgdmFycy5ZVERMUF9QTEFZRVJfQ0xJRU5UUyB9fQogICAgICAgICAgQ09CQUxUX0FQSV9VUkw6ICR7eyB2YXJzLkNPQkFMVF9BUElfVVJMIH19CiAgICAgICAgICBJR19HUkFQSF9BUElfVkVSU0lPTjogJHt7IHZhcnMuSUdfR1JBUEhfQVBJX1ZFUlNJT04gfHwgJ3YyNy4wJyB9fQogICAgICAgICAgSUdfR1JBUEhfQkFTRV9VUkw6ICR7eyB2YXJzLklHX0dSQVBIX0JBU0VfVVJMIHx8ICdodHRwczovL2dyYXBoLmZhY2Vib29rLmNvbScgfX0KICAgICAgICAgIEdJVEhVQl9UT0tFTjogJHt7IHNlY3JldHMuR0lUSFVCX1RPS0VOIH19CiAgICAgICAgICBZT1VUVUJFX0NMSUVOVF9JRDogJHt7IHNlY3JldHMuWU9VVFVCRV9DTElFTlRfSUQgfX0KICAgICAgICAgIFlPVVRVQkVfQ0xJRU5UX1NFQ1JFVDogJHt7IHNlY3JldHMuWU9VVFVCRV9DTElFTlRfU0VDUkVUIH19CiAgICAgICAgICBZT1VUVUJFX1JFRlJFU0hfVE9LRU46ICR7eyBzZWNyZXRzLllPVVRVQkVfUkVGUkVTSF9UT0tFTiB9fQogICAgICAgICAgSU5TVEFHUkFNX0JVU0lORVNTX0FDQ09VTlRfSUQ6ICR7eyBzZWNyZXRzLklOU1RBR1JBTV9CVVNJTkVTU19BQ0NPVU5UX0lEIH19CiAgICAgICAgICBJTlNUQUdSQU1fQUNDRVNTX1RPS0VOOiAke3sgc2VjcmV0cy5JTlNUQUdSQU1fQUNDRVNTX1RPS0VOIH19CiAgICAgICAgICBQRVhFTFNfQVBJX0tFWTogJHt7IHNlY3JldHMuUEVYRUxTX0FQSV9LRVkgfX0KICAgICAgICAgIFBJWEFCQVlfQVBJX0tFWTogJHt7IHNlY3JldHMuUElYQUJBWV9BUElfS0VZIH19CiAgICAgICAgICBZVERMUF9DT09LSUVTX0I2NDogJHt7IHNlY3JldHMuWVRETFBfQ09PS0lFU19CNjQgfX0KICAgICAgICAgIFlURExQX0NPT0tJRVM6ICR7eyBzZWNyZXRzLllURExQX0NPT0tJRVMgfX0KICAgICAgICAgIENPQkFMVF9BUElfS0VZOiAke3sgc2VjcmV0cy5DT0JBTFRfQVBJX0tFWSB9fQogICAgICAgICAgUE9UX1NFUlZFUl9IT01FOiAke3sgZ2l0aHViLndvcmtzcGFjZSB9fS90b29scy9iZ3V0aWwteXRkbHAtcG90LXByb3ZpZGVyL3NlcnZlcgogICAgICAgIHJ1bjogfAogICAgICAgICAgc2V0IC1ldW8gcGlwZWZhaWwKICAgICAgICAgIHB5dGhvbiAtbSB2dGEucGlwZWxpbmUgLS1zb3VyY2UgIiR7eyBnaXRodWIuZXZlbnQuaW5wdXRzLnNvdXJjZSB8fCAnYXV0bycgfX0iIC0tZ2l0aHViLW91dHB1dCAiJEdJVEhVQl9PVVRQVVQiCgogICAgICAtIG5hbWU6IFVwbG9hZCBkcnktcnVuIHZpZGVvIGZvciBpbnNwZWN0aW9uCiAgICAgICAgaWY6IHN1Y2Nlc3MoKSAmJiBzdGVwcy5ydW4ub3V0cHV0cy5kcnlfcnVuID09ICcxJwogICAgICAgIHVzZXM6IGFjdGlvbnMvdXBsb2FkLWFydGlmYWN0QHY0CiAgICAgICAgd2l0aDoKICAgICAgICAgIG5hbWU6IGFuaW1lLXZpZGVvLWRyeS1ydW4tJHt7IGdpdGh1Yi5ydW5faWQgfX0KICAgICAgICAgIHBhdGg6IHwKICAgICAgICAgICAgZGlzdC9hbmltZS5tcDQKICAgICAgICAgICAgZGlzdC9yZXBvcnQuanNvbgogICAgICAgICAgcmV0ZW50aW9uLWRheXM6IDMKICAgICAgICAgIGlmLW5vLWZpbGVzLWZvdW5kOiBlcnJvcgoKICAgICAgLSBuYW1lOiBDb21taXQgc3RhdGUgKHF1ZXVlLCBzZWVuLCB1cGxvYWQgbG9nKQogICAgICAgIGlmOiBhbHdheXMoKSAmJiAhY2FuY2VsbGVkKCkgJiYgc3RlcHMucnVuLm91dHB1dHMuc3RhdGVfZGlydHkgPT0gJzEnCiAgICAgICAgcnVuOiB8CiAgICAgICAgICBzZXQgLWV1byBwaXBlZmFpbAogICAgICAgICAgZ2l0IGNvbmZpZyB1c2VyLm5hbWUgImdpdGh1Yi1hY3Rpb25zW2JvdF0iCiAgICAgICAgICBnaXQgY29uZmlnIHVzZXIuZW1haWwgIjQxODk4MjgyK2dpdGh1Yi1hY3Rpb25zW2JvdF1AdXNlcnMubm9yZXBseS5naXRodWIuY29tIgogICAgICAgICAgZ2l0IGFkZCBxdWV1ZS9saW5rcy50eHQgc3RhdGUvc2Vlbi5qc29uIHN0YXRlL3VwbG9hZF9sb2cuanNvbmwKICAgICAgICAgIGlmIGdpdCBkaWZmIC0tY2FjaGVkIC0tcXVpZXQ7IHRoZW4KICAgICAgICAgICAgZWNobyAiTm8gc3RhdGUgY2hhbmdlcyB0byBjb21taXQiCiAgICAgICAgICAgIGV4aXQgMAogICAgICAgICAgZmkKICAgICAgICAgIGdpdCBjb21taXQgLW0gImNob3JlOiByZWNvcmQgZGFpbHkgcGlwZWxpbmUgc3RhdGUgW3NraXAgY2ldIgogICAgICAgICAgZm9yIGF0dGVtcHQgaW4gMSAyIDM7IGRvCiAgICAgICAgICAgIGlmIGdpdCBwdWxsIC0tcmViYXNlIG9yaWdpbiBtYWluICYmIGdpdCBwdXNoIG9yaWdpbiBIRUFEOm1haW47IHRoZW4KICAgICAgICAgICAgICBlY2hvICJTdGF0ZSBwdXNoIE9LIChhdHRlbXB0ICRhdHRlbXB0KSIKICAgICAgICAgICAgICBleGl0IDAKICAgICAgICAgICAgZmkKICAgICAgICAgICAgc2xlZXAgNQogICAgICAgICAgZG9uZQogICAgICAgICAgZWNobyAiQ291bGQgbm90IHB1c2ggc3RhdGUgYWZ0ZXIgMyBhdHRlbXB0cyIgPiYyCiAgICAgICAgICBleGl0IDEKCiAgICAgIC0gbmFtZTogUmVtb3ZlIGJ1aWxkIHdvcmtzcGFjZQogICAgICAgIGlmOiBhbHdheXMoKQogICAgICAgIHJ1bjogcm0gLXJmIGJ1aWxkIHRvb2xzIGRpc3QK
+name: Daily Video
+
+on:
+  schedule:
+    # 12:30 UTC = 18:00 IST, every day.
+    - cron: "30 12 * * *"
+  workflow_dispatch:
+    inputs:
+      source:
+        description: "Source: auto = queue first, then stock"
+        type: choice
+        default: auto
+        options: [auto, queue, stock, sample]
+      dry_run:
+        description: "Force dry-run uploads and leave state unchanged"
+        type: choice
+        default: "false"
+        options: ["false", "true"]
+      style:
+        description: "Anime style; default = repo variable VTA_STYLE (or hayao)"
+        type: choice
+        default: default
+        options: [default, hayao, shinkai, jp_face]
+      smoothing:
+        description: "Previous-frame blend 0-0.6; empty = repo variable VTA_SMOOTHING (or 0.25)"
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-video
+  cancel-in-progress: false
+
+jobs:
+  make-video:
+    name: Make and upload anime video
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Set up Node.js (yt-dlp PO tokens and JS runtime)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install ffmpeg
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          ffmpeg -version | head -n 1
+          ffprobe -version | head -n 1
+
+      - name: Install Python dependencies
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          python -m yt_dlp --version
+
+      - name: Build bgutil PO-token provider (script mode)
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch 2.0.2 https://github.com/Brainicism/bgutil-ytdlp-pot-provider.git tools/bgutil-ytdlp-pot-provider
+          cd tools/bgutil-ytdlp-pot-provider/server
+          npm ci
+          npx tsc
+          test -f build/generate_once.js
+
+      - name: Cache AnimeGANv3 models
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/vta-models
+          key: vta-models-v1-${{ runner.os }}-${{ hashFiles('vta/animate.py') }}
+
+      - name: Run pipeline
+        id: run
+        env:
+          # DRY_RUN=1 forces dry-run. Unset/0 still dry-runs any platform whose
+          # secrets are missing, and leaves state unchanged if no platform has keys.
+          DRY_RUN: ${{ github.event.inputs.dry_run == 'true' && '1' || '0' }}
+          VTA_STYLE: ${{ github.event.inputs.style != '' && github.event.inputs.style != 'default' && github.event.inputs.style || vars.VTA_STYLE || 'hayao' }}
+          VTA_SMOOTHING: ${{ github.event.inputs.smoothing != '' && github.event.inputs.smoothing || vars.VTA_SMOOTHING || '0.25' }}
+          YOUTUBE_PRIVACY_STATUS: ${{ vars.YOUTUBE_PRIVACY_STATUS || 'public' }}
+          YTDLP_PLAYER_CLIENTS: ${{ vars.YTDLP_PLAYER_CLIENTS }}
+          COBALT_API_URL: ${{ vars.COBALT_API_URL }}
+          IG_GRAPH_API_VERSION: ${{ vars.IG_GRAPH_API_VERSION || 'v27.0' }}
+          IG_GRAPH_BASE_URL: ${{ vars.IG_GRAPH_BASE_URL || 'https://graph.facebook.com' }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          INSTAGRAM_BUSINESS_ACCOUNT_ID: ${{ secrets.INSTAGRAM_BUSINESS_ACCOUNT_ID }}
+          INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          YTDLP_COOKIES_B64: ${{ secrets.YTDLP_COOKIES_B64 }}
+          YTDLP_COOKIES: ${{ secrets.YTDLP_COOKIES }}
+          COBALT_API_KEY: ${{ secrets.COBALT_API_KEY }}
+          POT_SERVER_HOME: ${{ github.workspace }}/tools/bgutil-ytdlp-pot-provider/server
+        run: |
+          set -euo pipefail
+          python -m vta.pipeline --source "${{ github.event.inputs.source || 'auto' }}" --github-output "$GITHUB_OUTPUT"
+
+      - name: Upload dry-run video for inspection
+        if: success() && steps.run.outputs.dry_run == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: anime-video-dry-run-${{ github.run_id }}
+          path: |
+            dist/anime.mp4
+            dist/report.json
+          retention-days: 3
+          if-no-files-found: error
+
+      - name: Commit state (queue, seen, upload log)
+        if: always() && !cancelled() && steps.run.outputs.state_dirty == '1'
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add queue/links.txt state/seen.json state/upload_log.jsonl
+          if git diff --cached --quiet; then
+            echo "No state changes to commit"
+            exit 0
+          fi
+          git commit -m "chore: record daily pipeline state [skip ci]"
+          for attempt in 1 2 3; do
+            if git pull --rebase origin main && git push origin HEAD:main; then
+              echo "State push OK (attempt $attempt)"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Could not push state after 3 attempts" >&2
+          exit 1
+
+      - name: Remove build workspace
+        if: always()
+        run: rm -rf build tools dist
