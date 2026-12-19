@@ -17,6 +17,7 @@ import numpy as np
 
 from .config import Settings
 
+# H.264 level 4.2 is enough for 1080x1920 at 24-30 fps on phones.
 _FRAME_FRACTIONS = (0.1, 0.3, 0.5, 0.7, 0.9)
 
 
