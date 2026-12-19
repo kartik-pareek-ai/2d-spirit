@@ -1,247 +1,327 @@
-"""AnimeGANv3 ONNX inference (Hayao / Shinkai) with temporal smoothing."""
+"""AnimeGANv3 ONNX animation on CPU with retries, lower-res fallbacks and style choice."""
 
 from __future__ import annotations
 
 import hashlib
 import logging
-import shutil
+import os
 import subprocess
 import time
-import urllib.request
 from dataclasses import dataclass
+from datetime import date, datetime, timezone
 from pathlib import Path
+from typing import Any, Mapping
 
 import cv2
 import numpy as np
 import onnxruntime as ort
+import requests
 
 from .config import ANIMATION_SIZES, Settings
+from .media import MediaError, probe_media
 
 log = logging.getLogger("vta.animate")
 
-MODEL_DIR_NAME = "AnimeGANv3"
-ONNX_INPUT_NAME = "input"
+_OFFICIAL_V110 = "https://github.com/TachibanaYoshino/AnimeGANv3/releases/download/v1.1.0"
 
-# Pinned SHA-256 of the official AnimeGANv3 v1.1.0 ONNX weights.
-STYLES: dict[str, dict[str, str]] = {
-    "hayao": {
-        "name": "Hayao",
-        "url": (
-            "https://github.com/TachibanaYoshino/AnimeGANv3/releases/download/v1.1.0/"
-            "AnimeGANv3_Hayao_36.onnx"
+
+@dataclass(frozen=True)
+class StyleSpec:
+    key: str
+    display_name: str
+    filename: str
+    url: str
+    sha256: str
+    source_note: str
+
+
+STYLES: dict[str, StyleSpec] = {
+    "hayao": StyleSpec(
+        key="hayao",
+        display_name="Hayao",
+        filename="AnimeGANv3_Hayao_36.onnx",
+        url=f"{_OFFICIAL_V110}/AnimeGANv3_Hayao_36.onnx",
+        sha256="95ba7b219073fd5b12f569bc38056ffd3019cf4caf15b1feb9f73d1286c9f69d",
+        source_note="Official TachibanaYoshino/AnimeGANv3 v1.1.0 release (4.2 MB, NHWC dynamic input).",
+    ),
+    "shinkai": StyleSpec(
+        key="shinkai",
+        display_name="Shinkai",
+        filename="AnimeGANv3_Shinkai_37.onnx",
+        url=f"{_OFFICIAL_V110}/AnimeGANv3_Shinkai_37.onnx",
+        sha256="8dc4d789c44db472447806583c56809e155280225b991bd79f9e2cb20793dcb9",
+        source_note="Official TachibanaYoshino/AnimeGANv3 v1.1.0 release (4.2 MB, NHWC dynamic input).",
+    ),
+    "jp_face": StyleSpec(
+        key="jp_face",
+        display_name="JP face",
+        filename="AnimeGANv3_JP_face_v1.0.onnx",
+        url=(
+            "https://raw.githubusercontent.com/xuanhao44/AnimeGANv2/main/"
+            "pb_and_onnx_model/AnimeGANv3_JP_face_v1.0.onnx"
         ),
-        "sha256": "95ba7b219073fd5b12f569bc38056ffd3019cf4caf15b1feb9f73d1286c9f69d",
-        "fallback_url": (
-            "https://github.com/TachibanaYoshino/AnimeGANv3/releases/download/v1.1.0/"
-            "AnimeGANv3_Hayao_36.onnx"
+        sha256="1e5f85aa230c64df96278b26bf51bc75d4327156e2f8606e613fa1574d8a6fff",
+        source_note=(
+            "JP face v1.0 is no longer in the official v1.1.0 release; this pinned source is a "
+            "public mirror (6.1 MB, NHWC dynamic input). SHA-256 is enforced."
         ),
-    },
-    "shinkai": {
-        "name": "Shinkai",
-        "url": (
-            "https://github.com/TachibanaYoshino/AnimeGANv3/releases/download/v1.1.0/"
-            "AnimeGANv3_Shinkai_37.onnx"
-        ),
-        "sha256": "8dc4d789c44db472447806583c56809e155280225b991bd79f9e2cb20793dcb9",
-        "fallback_url": (
-            "https://github.com/TachibanaYoshino/AnimeGANv3/releases/download/v1.1.0/"
-            "AnimeGANv3_Shinkai_37.onnx"
-        ),
-    },
-    "hayao_face_jp": {
-        "name": "Hayao_JP face",
-        # The JP face model is only distributed through this pinned mirror.
-        "url": (
-            "https://raw.githubusercontent.com/xuanhao44/AnimeGANv2/"
-            "a43e42a683941a52c563ba9a1e5a3d7e1be9c4a5/AnimeGANv3_JP_face.onnx"
-        ),
-        "sha256": "1e5f85aa230c64df96278b26bf51bc75d4327156e2f8606e613fa1574d8a6fff",
-        "fallback_url": (
-            "https://raw.githubusercontent.com/xuanhao44/AnimeGANv2/"
-            "a43e42a683941a52c563ba9a1e5a3d7e1be9c4a5/AnimeGANv3_JP_face.onnx"
-        ),
-    },
+    ),
 }
+STYLE_ORDER: tuple[str, ...] = ("hayao", "shinkai", "jp_face")
+DEFAULT_STYLE = "hayao"
 
 
 class AnimationError(RuntimeError):
-    """Raised when no animation attempt produces a usable video."""
+    """Raised when animation cannot produce a usable video."""
+
+
+class ModelDownloadError(AnimationError):
+    """Raised when the ONNX model cannot be downloaded or fails checksum."""
+
+
+@dataclass(frozen=True)
+class AnimationAttempt:
+    style: str
+    width: int
+    height: int
 
 
 @dataclass
 class AnimationResult:
-    video_path: str
+    output_path: Path
     style: str
-    model_path: str
-    size: tuple[int, int]
-    attempts: int
+    width: int
+    height: int
     frames: int
-    elapsed_seconds: float
-    failed_attempts: list[str]
-    trailer: str
+    seconds: float
+    attempts_failed: int = 0
+    errors: list[str] | None = None
 
-    def as_dict(self) -> dict:
+    @property
+    def display_name(self) -> str:
+        return STYLES[self.style].display_name
+
+    def as_dict(self) -> dict[str, Any]:
         return {
-            "video_path": self.video_path,
+            "output_path": str(self.output_path),
             "style": self.style,
-            "model_path": self.model_path,
-            "width": self.size[0],
-            "height": self.size[1],
-            "attempts": self.attempts,
+            "display_name": self.display_name,
+            "width": self.width,
+            "height": self.height,
             "frames": self.frames,
-            "elapsed_seconds": round(self.elapsed_seconds, 2),
-            "fps": round(self.frames / self.elapsed_seconds, 3) if self.elapsed_seconds > 0 else 0.0,
-            "failed_attempts": self.failed_attempts,
+            "seconds": round(self.seconds, 3),
+            "fps": round(self.frames / self.seconds, 3) if self.seconds > 0 else None,
+            "attempts_failed": self.attempts_failed,
+            "errors": list(self.errors or []),
         }
 
 
-class _SHA256Mismatch(AnimationError):
-    pass
-
-
-def sha256_file(path: str | Path) -> str:
+def _sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
-    with Path(path).open("rb") as handle:
+    with path.open("rb") as handle:
         for chunk in iter(lambda: handle.read(1 << 20), b""):
             digest.update(chunk)
     return digest.hexdigest()
 
 
-def _download_file(url: str, destination: Path, timeout: int) -> None:
-    tmp = destination.with_name(destination.name + ".download")
-    tmp.unlink(missing_ok=True)
-    request = urllib.request.Request(url, headers={"User-Agent": "video-to-anime/1.0"})
-    with urllib.request.urlopen(request, timeout=timeout) as response, tmp.open("wb") as handle:
-        shutil.copyfileobj(response, handle, length=1 << 20)
-    tmp.replace(destination)
+def _as_date(day: date | datetime | str | None) -> date:
+    if day is None:
+        return datetime.now(timezone.utc).date()
+    if isinstance(day, datetime):
+        return day.date()
+    if isinstance(day, str):
+        return date.fromisoformat(day)
+    return day
 
 
-def ensure_model(style: str, models_dir: str | Path) -> Path:
-    """Return a verified local ONNX model path, downloading if needed."""
-    style_key = style.strip().lower()
-    if style_key not in STYLES:
-        raise AnimationError(
-            f"unknown style {style!r}; choose one of {', '.join(sorted(STYLES))}"
-        )
-    spec = STYLES[style_key]
-    directory = Path(models_dir) / MODEL_DIR_NAME
-    directory.mkdir(parents=True, exist_ok=True)
-    filename = spec["url"].rsplit("/", 1)[-1]
-    destination = directory / filename
-    expected = spec["sha256"].lower()
+def pick_style_order(preferred: str, day: date | datetime | str | None = None) -> list[str]:
+    """Return the style names to try, best first.
 
-    if destination.exists():
-        actual = sha256_file(destination)
-        if actual.lower() == expected:
-            return destination
-        log.warning("Cached model %s has a bad hash; downloading again", destination.name)
-        destination.unlink(missing_ok=True)
-
-    partial = destination.with_name(destination.name + ".download")
-    partial.unlink(missing_ok=True)
-    errors: list[str] = []
-    for url in dict.fromkeys([spec["url"], spec["fallback_url"]]):
-        try:
-            log.info("Downloading %s model to %s", spec["name"], destination)
-            _download_file(url, destination, timeout=120)
-            actual = sha256_file(destination)
-            if actual.lower() != expected:
-                raise _SHA256Mismatch(
-                    f"hash mismatch for {destination.name}: expected {expected}, got {actual}"
-                )
-            return destination
-        except Exception as exc:
-            errors.append(f"{url}: {exc}")
-            destination.unlink(missing_ok=True)
-            partial.unlink(missing_ok=True)
-            log.warning("Model download failed from %s: %s", url, exc)
-    raise AnimationError(
-        f"could not download a verified {spec['name']} model: " + " | ".join(errors)
-    )
-
-
-def _make_session(model_path: str | Path, threads: int) -> tuple[ort.InferenceSession, str]:
-    options = ort.SessionOptions()
-    options.intra_op_num_threads = max(1, threads)
-    options.inter_op_num_threads = 1
-    options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-    options.log_severity_level = 3
-    session = ort.InferenceSession(
-        str(model_path), sess_options=options, providers=["CPUExecutionProvider"]
-    )
-    inputs = session.get_inputs()
-    if not inputs:
-        raise AnimationError("ONNX model has no inputs")
-    return session, inputs[0].name
-
-
-def _to_nhwc(outputs: list[np.ndarray], target_hw: tuple[int, int]) -> np.ndarray:
-    """Normalise model output to NHWC float32 in [0, 1].
-
-    AnimeGANv3 ONNX exports use dynamic NHWC input/output ``[1,H,W,3]``. Handle
-    NCHW as a safe fallback in case a different export is supplied.
+    ``preferred`` may be a style key, ``auto`` (rotate daily across all styles),
+    or anything else (falls back to Hayao).
     """
-    output = outputs[0]
-    if output.ndim != 4:
-        raise AnimationError(f"unexpected model output shape: {output.shape}")
-    height, width = target_hw
-    if output.shape[1] == height and output.shape[2] == width:
-        # NCHW
-        output = np.transpose(output, (0, 2, 3, 1))
-    elif not (output.shape[2] == width and output.shape[3] == 3):
-        raise AnimationError(f"unexpected model output shape: {output.shape}")
-    output = output[0]
-    if output.shape[0] != height or output.shape[1] != width or output.shape[2] != 3:
-        raise AnimationError(f"unexpected model output shape: {outputs[0].shape}")
-    return np.ascontiguousarray(output, dtype=np.float32)
+    value = (preferred or "").strip().lower()
+    if value == "auto":
+        first = STYLE_ORDER[_as_date(day).toordinal() % len(STYLE_ORDER)]
+    elif value in STYLES:
+        first = value
+    else:
+        first = DEFAULT_STYLE
+    return [first] + [name for name in STYLE_ORDER if name != first]
 
 
-def _infer_frame(
-    session: ort.InferenceSession,
-    input_name: str,
-    frame_bgr: np.ndarray,
-    size: tuple[int, int],
-) -> np.ndarray:
-    width, height = size
-    resized = cv2.resize(frame_bgr, (width, height), interpolation=cv2.INTER_AREA)
-    rgb = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB).astype(np.float32)
-    # Models were trained on [-1, 1] inputs and return [-1, 1] outputs.
-    tensor = (np.ascontiguousarray(rgb[None, ...]) / 127.5) - 1.0
-    outputs = session.run(None, {input_name: tensor})
-    anime = _to_nhwc(outputs, (height, width))
-    anime_rgb = np.clip((anime + 1.0) * 127.5, 0.0, 255.0).astype(np.uint8)
-    return cv2.cvtColor(anime_rgb, cv2.COLOR_RGB2BGR)
+def normalize_animation_size(width: int, height: int, multiple: int = 16) -> tuple[int, int]:
+    """AnimeGANv3 generator requires both dimensions to be multiples of 16."""
+    width = max(multiple, int(width) // multiple * multiple)
+    height = max(multiple, int(height) // multiple * multiple)
+    return width, height
 
 
-def _even_dimension(value: int, multiple: int = 16) -> int:
-    return max(multiple, int(value // multiple) * multiple)
+def plan_animation_attempts(
+    preferred: str, settings: Settings, day: date | datetime | str | None = None
+) -> list[AnimationAttempt]:
+    """Primary 720x1280 attempt, then a lower-res retry, then another style."""
+    order = pick_style_order(preferred, day)
+    sizes = list(ANIMATION_SIZES)
+    if len(sizes) < 3:
+        sizes.extend([sizes[-1]] * (3 - len(sizes)))
+    raw = [
+        (order[0], sizes[0]),
+        (order[0], sizes[1]),
+        (order[1] if len(order) > 1 else order[0], sizes[2]),
+    ]
+    attempts: list[AnimationAttempt] = []
+    for style, (width, height) in raw[: min(3, max(1, settings.animation_attempts))]:
+        norm_w, norm_h = normalize_animation_size(width, height)
+        attempts.append(AnimationAttempt(style=style, width=norm_w, height=norm_h))
+    return attempts
 
 
-def _run_attempt(
-    *,
+def ensure_model(
+    style_key: str,
     settings: Settings,
-    input_video: Path,
-    output_video: Path,
-    model_path: Path,
-    size: tuple[int, int],
-    threads: int,
-    smoothing: float,
-    progress_every: int = 24,
-) -> int:
-    cap = cv2.VideoCapture(str(input_video))
-    if not cap.isOpened():
-        raise AnimationError(f"OpenCV cannot open {input_video}")
-    fps = cap.get(cv2.CAP_PROP_FPS) or float(settings.fps)
-    if fps <= 0 or fps > 120:
-        fps = float(settings.fps)
-    raw_width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or settings.prep_width)
-    raw_height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or settings.prep_height)
-    src_width = _even_dimension(raw_width)
-    src_height = _even_dimension(raw_height)
+    *,
+    http: Any = None,
+    retries: int = 3,
+) -> Path:
+    """Download and checksum-verify an ONNX model, caching it in models_dir."""
+    if style_key not in STYLES:
+        raise ModelDownloadError(f"unknown AnimeGANv3 style: {style_key!r}")
+    spec = STYLES[style_key]
+    models_dir = Path(settings.models_dir)
+    target = models_dir / spec.filename
+    if target.exists():
+        if _sha256_file(target) == spec.sha256:
+            return target
+        log.warning("Model checksum mismatch, removing cached %s", target.name)
+        target.unlink(missing_ok=True)
+    models_dir.mkdir(parents=True, exist_ok=True)
+    part = target.with_name(target.name + ".part")
+    client = http if http is not None else requests
+    last_error: Exception | None = None
+    for attempt in range(1, max(1, retries) + 1):
+        try:
+            response = client.get(
+                spec.url,
+                stream=True,
+                timeout=(30, 180),
+                headers={"User-Agent": "video-to-anime/1.0"},
+            )
+            try:
+                response.raise_for_status()
+                with part.open("wb") as handle:
+                    for chunk in response.iter_content(chunk_size=1 << 16):
+                        if chunk:
+                            handle.write(chunk)
+            finally:
+                close = getattr(response, "close", None)
+                if callable(close):
+                    close()
+            digest = _sha256_file(part)
+            if digest != spec.sha256:
+                raise ModelDownloadError(
+                    f"{spec.filename} checksum mismatch: got {digest[:16]}..., "
+                    f"expected {spec.sha256[:16]}..."
+                )
+            os.replace(part, target)
+            log.info("Model ready: %s (%s)", spec.filename, spec.source_note)
+            return target
+        except Exception as exc:  # retry network and checksum failures
+            last_error = exc
+            part.unlink(missing_ok=True)
+            if attempt < retries:
+                log.warning("Model download attempt %d/%d failed for %s: %s", attempt, retries, spec.filename, exc)
+                time.sleep(min(2 * attempt, 5))
+    raise ModelDownloadError(f"could not download {spec.filename}: {last_error}")
 
-    output_video.parent.mkdir(parents=True, exist_ok=True)
-    partial = output_video.with_name(output_video.name + ".part.mp4")
-    encoder_cmd = [
+
+class AnimeStylizer:
+    """Thin ONNX Runtime wrapper for AnimeGANv3 (NHWC dynamic input)."""
+
+    def __init__(self, model_path: str | Path, threads: int = 4):
+        options = ort.SessionOptions()
+        options.intra_op_num_threads = max(1, int(threads))
+        options.inter_op_num_threads = 1
+        options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+        try:
+            self.session = ort.InferenceSession(
+                str(model_path), sess_options=options, providers=["CPUExecutionProvider"]
+            )
+        except Exception as exc:
+            raise AnimationError(f"could not load ONNX model {model_path}: {exc}") from exc
+        self.input = self.session.get_inputs()[0]
+        self.output = self.session.get_outputs()[0]
+        shape = list(self.input.shape)
+        if len(shape) != 4:
+            raise AnimationError(f"unexpected AnimeGANv3 input rank: {shape}")
+        self.nhwc = shape[-1] == 3 or str(shape[-1]) == "3"
+        self.nchw = (not self.nhwc) and (shape[1] == 3 or str(shape[1]) == "3")
+        if not (self.nhwc or self.nchw):
+            raise AnimationError(f"cannot detect AnimeGANv3 input layout from {shape}")
+        self.fixed_size: tuple[int, int] | None = None
+        candidates = (shape[2], shape[1]) if self.nhwc else (shape[3], shape[2])
+        if all(isinstance(dim, int) and dim > 0 for dim in candidates):
+            self.fixed_size = (int(candidates[0]), int(candidates[1]))
+
+    def stylize(self, rgb: np.ndarray) -> np.ndarray:
+        """Convert an RGB uint8 frame to a stylized RGB uint8 frame."""
+        height, width = rgb.shape[:2]
+        work = rgb
+        if self.fixed_size is not None and (width, height) != self.fixed_size:
+            work = cv2.resize(rgb, self.fixed_size, interpolation=cv2.INTER_AREA)
+        x = work.astype(np.float32) / 127.5 - 1.0
+        if self.nhwc:
+            x = x[None, ...]
+        else:
+            x = np.transpose(x, (2, 0, 1))[None, ...]
+        try:
+            output = self.session.run(None, {self.input.name: np.ascontiguousarray(x)})[0]
+        except Exception as exc:
+            raise AnimationError(f"ONNX Runtime inference failed: {exc}") from exc
+        if output.ndim == 4:
+            output = output[0]
+        if self.nhwc:
+            stylized = output
+        else:
+            stylized = np.transpose(output, (1, 2, 0))
+        stylized = np.clip((stylized.astype(np.float32) + 1.0) * 127.5 + 0.5, 0, 255).astype(
+            np.uint8
+        )
+        if stylized.shape[1] != width or stylized.shape[0] != height:
+            stylized = cv2.resize(stylized, (width, height), interpolation=cv2.INTER_LINEAR)
+        return np.ascontiguousarray(stylized)
+
+
+def animate_video(
+    settings: Settings,
+    input_video: str | Path,
+    output_video: str | Path,
+    *,
+    width: int,
+    height: int,
+    style_key: str,
+    duration: float,
+    model_path: str | Path | None = None,
+    logger: logging.Logger | None = None,
+) -> dict[str, float]:
+    """Run frame-by-frame AnimeGANv3 on ``input_video`` and encode the result."""
+    active_log = logger or log
+    output = Path(output_video)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.unlink(missing_ok=True)
+    width, height = normalize_animation_size(width, height)
+    fps = settings.fps
+    total_frames = max(1, int(round(duration * fps)))
+
+    resolved_model = Path(model_path) if model_path is not None else ensure_model(style_key, settings)
+    stylizer = AnimeStylizer(resolved_model, threads=settings.threads)
+
+    capture = cv2.VideoCapture(str(input_video))
+    if not capture.isOpened():
+        raise AnimationError(f"could not open input video: {input_video}")
+
+    writer_cmd = [
         settings.ffmpeg,
         "-y",
         "-nostdin",
@@ -254,9 +334,9 @@ def _run_attempt(
         "-pix_fmt",
         "bgr24",
         "-s",
-        f"{src_width}x{src_height}",
+        f"{width}x{height}",
         "-r",
-        f"{fps:.6f}",
+        str(fps),
         "-i",
         "-",
         "-an",
@@ -265,174 +345,165 @@ def _run_attempt(
         "-preset",
         "veryfast",
         "-crf",
-        "16",
+        "15",
         "-pix_fmt",
         "yuv420p",
         "-movflags",
         "+faststart",
-        str(partial),
+        str(output),
     ]
-    encoder: subprocess.Popen[bytes] | None = None
-    session: ort.InferenceSession | None = None
-    previous: np.ndarray | None = None
-    frames = 0
-    started = time.monotonic()
     try:
-        session, input_name = _make_session(model_path, threads)
-        encoder = subprocess.Popen(
-            encoder_cmd,
+        writer = subprocess.Popen(
+            writer_cmd,
             stdin=subprocess.PIPE,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
         )
-        while True:
-            ok, frame = cap.read()
-            if not ok:
-                break
-            if frame is None or frame.size == 0:
-                break
-            if frame.shape[1] != src_width or frame.shape[0] != src_height:
-                frame = cv2.resize(frame, (src_width, src_height), interpolation=cv2.INTER_AREA)
-            anime = _infer_frame(session, input_name, frame, size)
-            if previous is not None and previous.shape == anime.shape and smoothing > 0:
-                # Blend with the previous output to steady style flicker.
-                anime = cv2.addWeighted(anime, 1.0 - smoothing, previous, smoothing, 0.0)
-            previous = anime
-            if encoder.stdin is not None:
-                encoder.stdin.write(np.ascontiguousarray(anime).tobytes())
-            frames += 1
-            if progress_every > 0 and frames % progress_every == 0:
-                elapsed = max(0.001, time.monotonic() - started)
-                log.info(
-                    "Animated %d frames at %dx%d (%.2f fps)",
-                    frames,
-                    size[0],
-                    size[1],
-                    frames / elapsed,
+    except OSError as exc:
+        capture.release()
+        raise AnimationError(f"could not start ffmpeg encoder: {exc}") from exc
+
+    smoothing = float(settings.smoothing)
+    alpha = max(0.0, min(1.0, 1.0 - smoothing))
+    prev_gray: np.ndarray | None = None
+    prev_out: np.ndarray | None = None
+    last_frame: np.ndarray | None = None
+    processed = 0
+    started = time.monotonic()
+    log_every = max(1, fps)  # one progress line per second of output
+    scene_cut_threshold = 18.0
+
+    try:
+        for index in range(total_frames):
+            ok, frame = capture.read()
+            if ok and frame is not None and frame.size > 0:
+                last_frame = frame
+            else:
+                if last_frame is None:
+                    raise AnimationError(
+                        f"input video has no decodable frames at frame {index}: {input_video}"
+                    )
+                frame = last_frame  # freeze the last frame if video is shorter than audio
+
+            if frame.shape[1] != width or frame.shape[0] != height:
+                frame = cv2.resize(frame, (width, height), interpolation=cv2.INTER_AREA)
+            rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+            stylized_rgb = stylizer.stylize(rgb)
+            current = cv2.cvtColor(stylized_rgb, cv2.COLOR_RGB2BGR)
+
+            small = cv2.resize(frame, (32, 32), interpolation=cv2.INTER_AREA)
+            gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY).astype(np.float32)
+            if prev_out is not None and prev_gray is not None and alpha < 1.0:
+                motion = float(np.mean(np.abs(gray - prev_gray)))
+                if motion < scene_cut_threshold:
+                    current = cv2.addWeighted(current, alpha, prev_out, 1.0 - alpha, 0.0)
+            prev_gray = gray
+            prev_out = current
+
+            assert writer.stdin is not None
+            writer.stdin.write(current.tobytes())
+            processed += 1
+            if processed % log_every == 0 or processed == total_frames:
+                elapsed = max(1e-6, time.monotonic() - started)
+                speed = processed / elapsed
+                eta = (total_frames - processed) / speed if speed > 0 else 0.0
+                active_log.info(
+                    "Anime %s %dx%d: %d/%d frames (%.2f fps, ETA %.0fs)",
+                    style_key,
+                    width,
+                    height,
+                    processed,
+                    total_frames,
+                    speed,
+                    eta,
                 )
-        if encoder.stdin is not None:
-            encoder.stdin.close()
-        stderr = b""
-        if encoder.stderr is not None:
-            stderr = encoder.stderr.read()
-        return_code = encoder.wait(timeout=300)
+
+        if writer.stdin is not None:
+            writer.stdin.close()
+        stderr_bytes = writer.stderr.read() if writer.stderr is not None else b""
+        return_code = writer.wait(timeout=900)
         if return_code != 0:
-            tail = stderr.decode("utf-8", errors="replace").strip()[-500:]
+            tail = stderr_bytes.decode("utf-8", errors="replace").strip()[-500:]
             raise AnimationError(f"ffmpeg encoder failed (exit {return_code}): {tail}")
-        if frames == 0:
-            raise AnimationError(f"no frames decoded from {input_video}")
-        if not partial.exists() or partial.stat().st_size == 0:
-            raise AnimationError("ffmpeg encoder produced no output")
-        partial.replace(output_video)
-        return frames
-    except BaseException:
-        if encoder is not None:
-            if encoder.stdin is not None:
-                try:
-                    encoder.stdin.close()
-                except Exception:
-                    pass
-            try:
-                encoder.kill()
-                encoder.wait(timeout=10)
-            except Exception:
-                pass
+    except BrokenPipeError as exc:
+        tail = writer.stderr.read().decode("utf-8", errors="replace").strip()[-500:] if writer.stderr else ""
+        raise AnimationError(f"ffmpeg encoder closed its input early: {tail}") from exc
+    except Exception:
+        if writer.poll() is None:
+            writer.kill()
         try:
-            partial.unlink(missing_ok=True)
-        except OSError:
+            writer.wait(timeout=10)
+        except subprocess.TimeoutExpired:
             pass
+        output.unlink(missing_ok=True)
         raise
     finally:
-        cap.release()
+        capture.release()
+
+    elapsed = max(1e-6, time.monotonic() - started)
+    try:
+        info = probe_media(output, settings.ffprobe)
+    except MediaError as exc:
+        output.unlink(missing_ok=True)
+        raise AnimationError(f"encoder wrote an unusable video: {exc}") from exc
+    if not info.has_video or processed != total_frames:
+        output.unlink(missing_ok=True)
+        raise AnimationError(
+            f"animation output incomplete: frames={processed}/{total_frames}, has_video={info.has_video}"
+        )
+    return {"frames": float(processed), "seconds": elapsed}
 
 
-def _build_attempt_plan(style: str, max_attempts: int) -> list[tuple[str, tuple[int, int]]]:
-    plan: list[tuple[str, tuple[int, int]]] = []
-    fallback_style = "shinkai" if style != "shinkai" else "hayao"
-    primary_style = style
-    for index, size in enumerate(ANIMATION_SIZES):
-        plan.append((primary_style, size))
-        if index == 0:
-            plan.append((fallback_style, size))
-        if len(plan) >= max_attempts:
-            break
-    return plan[:max_attempts]
-
-
-def animate_video(
+def animate_with_fallback(
     settings: Settings,
-    prep_video: str | Path,
+    input_video: str | Path,
     output_video: str | Path,
     *,
-    model_cache_dir: str | Path | None = None,
-    max_attempts: int | None = None,
+    duration: float,
+    day: date | datetime | str | None = None,
+    model_paths: Mapping[str, str | Path] | None = None,
+    logger: logging.Logger | None = None,
 ) -> AnimationResult:
-    """Run AnimeGANv3 on every frame with retries and cheaper fallbacks."""
-    prep_video = Path(prep_video)
-    output_video = Path(output_video)
-    if not prep_video.exists():
-        raise AnimationError(f"preprocessed video does not exist: {prep_video}")
-    models_dir = Path(model_cache_dir) if model_cache_dir is not None else settings.models_dir
-    attempts_limit = max(1, max_attempts if max_attempts is not None else settings.animation_attempts)
-
-    style = settings.style if settings.style in STYLES else "hayao"
-    if settings.style not in STYLES:
-        log.warning("Unknown VTA_STYLE %r; using hayao", settings.style)
-
-    output_video.parent.mkdir(parents=True, exist_ok=True)
-    started = time.monotonic()
-    failed: list[str] = []
-    plan = _build_attempt_plan(style, attempts_limit)
-    shutil.copytree  # keep shutil imported for downstream helpers
-
-    for attempt_index, (attempt_style, size) in enumerate(plan, start=1):
+    """Try the planned attempts in order; raise only when every attempt fails."""
+    active_log = logger or log
+    output = Path(output_video)
+    attempts = plan_animation_attempts(settings.style, settings, day)
+    errors: list[str] = []
+    for number, attempt in enumerate(attempts, start=1):
+        active_log.info(
+            "Animation attempt %d/%d: style=%s size=%dx%d",
+            number,
+            len(attempts),
+            attempt.style,
+            attempt.width,
+            attempt.height,
+        )
         try:
-            model_path = ensure_model(attempt_style, models_dir)
-            attempt_started = time.monotonic()
-            candidate = output_video.with_name(output_video.stem + f".try{attempt_index}.mp4")
-            frames = _run_attempt(
-                settings=settings,
-                input_video=prep_video,
-                output_video=candidate,
+            model_path = (model_paths or {}).get(attempt.style)
+            stats = animate_video(
+                settings,
+                input_video,
+                output,
+                width=attempt.width,
+                height=attempt.height,
+                style_key=attempt.style,
+                duration=duration,
                 model_path=model_path,
-                size=size,
-                threads=settings.threads,
-                smoothing=settings.smoothing,
-            )
-            candidate.replace(output_video)
-            elapsed = time.monotonic() - started
-            log.info(
-                "Animation attempt %d succeeded: style=%s size=%dx%d frames=%d in %.1fs",
-                attempt_index,
-                attempt_style,
-                size[0],
-                size[1],
-                frames,
-                time.monotonic() - attempt_started,
+                logger=active_log,
             )
             return AnimationResult(
-                video_path=str(output_video),
-                style=attempt_style,
-                model_path=str(model_path),
-                size=size,
-                attempts=attempt_index,
-                frames=frames,
-                elapsed_seconds=elapsed,
-                failed_attempts=failed,
-                trailer=(
-                    "Trailer frames reuse the last animated frame to keep video/audio duration matched."
-                ),
+                output_path=output,
+                style=attempt.style,
+                width=attempt.width,
+                height=attempt.height,
+                frames=int(stats["frames"]),
+                seconds=float(stats["seconds"]),
+                attempts_failed=number - 1,
+                errors=errors,
             )
         except Exception as exc:
-            failed.append(f"attempt {attempt_index} ({attempt_style} {size[0]}x{size[1]}): {exc}")
-            log.warning(
-                "Animation attempt %d failed (%s %dx%d): %s",
-                attempt_index,
-                attempt_style,
-                size[0],
-                size[1],
-                exc,
-            )
-    raise AnimationError(
-        f"all {len(plan)} animation attempts failed: " + " | ".join(failed[-3:])
-    )
+            message = f"{attempt.style}@{attempt.width}x{attempt.height}: {exc}"
+            errors.append(message)
+            active_log.warning("Animation attempt %d failed: %s", number, message)
+            output.unlink(missing_ok=True)
+    raise AnimationError("all animation attempts failed: " + " | ".join(errors))
