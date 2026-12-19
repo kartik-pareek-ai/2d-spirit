@@ -16,6 +16,15 @@ on:
         type: choice
         default: "false"
         options: ["false", "true"]
+      style:
+        description: "Anime style; default = repo variable VTA_STYLE (or hayao)"
+        type: choice
+        default: default
+        options: [default, hayao, shinkai, jp_face]
+      smoothing:
+        description: "Previous-frame blend 0-0.6; empty = repo variable VTA_SMOOTHING (or 0.25)"
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -83,7 +92,8 @@ jobs:
           # DRY_RUN=1 forces dry-run. Unset/0 still dry-runs any platform whose
           # secrets are missing, and leaves state unchanged if no platform has keys.
           DRY_RUN: ${{ github.event.inputs.dry_run == 'true' && '1' || '0' }}
-          VTA_STYLE: ${{ vars.VTA_STYLE || 'hayao' }}
+          VTA_STYLE: ${{ github.event.inputs.style != '' && github.event.inputs.style != 'default' && github.event.inputs.style || vars.VTA_STYLE || 'hayao' }}
+          VTA_SMOOTHING: ${{ github.event.inputs.smoothing != '' && github.event.inputs.smoothing || vars.VTA_SMOOTHING || '0.25' }}
           YOUTUBE_PRIVACY_STATUS: ${{ vars.YOUTUBE_PRIVACY_STATUS || 'public' }}
           YTDLP_PLAYER_CLIENTS: ${{ vars.YTDLP_PLAYER_CLIENTS }}
           COBALT_API_URL: ${{ vars.COBALT_API_URL }}

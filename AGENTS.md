@@ -125,7 +125,7 @@ Documented with setup steps in `README.md`. Secret names (never values):
 - Optional: `YTDLP_COOKIES_B64` (or `YTDLP_COOKIES`), `COBALT_API_KEY`
 - Automatic: `GITHUB_TOKEN` (not a user-managed secret)
 
-Repository variables: `VTA_STYLE`, `YOUTUBE_PRIVACY_STATUS`,
+Repository variables: `VTA_STYLE`, `VTA_SMOOTHING`, `YOUTUBE_PRIVACY_STATUS`,
 `YTDLP_PLAYER_CLIENTS`, `COBALT_API_URL`, `IG_GRAPH_API_VERSION`,
 `IG_GRAPH_BASE_URL`.
 

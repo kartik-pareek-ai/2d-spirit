@@ -20,6 +20,8 @@ def test_daily_workflow_has_schedule_dispatch_and_permissions():
     assert "timeout-minutes: 180" in DAILY
     assert "source:" in DAILY and "dry_run:" in DAILY
     assert "options: [auto, queue, stock, sample]" in DAILY
+    assert "style:" in DAILY and "smoothing:" in DAILY
+    assert "options: [default, hayao, shinkai, jp_face]" in DAILY
     assert "python -m vta.pipeline" in DAILY
     assert "--github-output" in DAILY
 
@@ -43,6 +45,7 @@ def test_daily_workflow_passes_all_secret_and_variable_names():
     assert "secrets.GITHUB_TOKEN" in DAILY
     for name in (
         "VTA_STYLE",
+        "VTA_SMOOTHING",
         "YOUTUBE_PRIVACY_STATUS",
         "YTDLP_PLAYER_CLIENTS",
         "COBALT_API_URL",
@@ -52,6 +55,8 @@ def test_daily_workflow_passes_all_secret_and_variable_names():
         assert f"vars.{name}" in DAILY, f"{name} missing from daily workflow"
     assert "DRY_RUN:" in DAILY
     assert "github.event.inputs.dry_run" in DAILY
+    assert "github.event.inputs.style" in DAILY
+    assert "github.event.inputs.smoothing" in DAILY
 
 
 def test_daily_workflow_artifact_state_commit_and_cleanup_guards():
