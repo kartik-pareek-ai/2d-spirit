@@ -585,7 +585,7 @@ def main(argv: list[str] | None = None) -> int:
     log.info(
         "Report: %s | uploads: %s",
         report_path,
-        ".join([]) or ", ".join(f"{u.platform}={u.status}" for u in result.uploads),
+        ", ".join(f"{u.platform}={u.status}" for u in result.uploads),
     )
     _write_github_output(
         args.github_output,
