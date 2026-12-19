@@ -1,0 +1,7 @@
+# Runtime dependencies for the GitHub Actions pipeline (Python 3.12).
+numpy==2.5.5
+onnxruntime==1.32.0
+opencv-python-headless==5.1.0
+requests==2.34.2
+yt-dlp>=2026.12.12
+bgutil-ytdlp-pot-provider==2.0.2

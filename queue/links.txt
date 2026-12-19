@@ -1,0 +1,8 @@
+# Video to Anime: daily queue (FIFO, first link at the top)
+#
+# - Put ONE http(s) link per line. Blank lines and lines starting with '#' are ignored.
+# - The pipeline takes the first link each day and removes it only after a successful real run.
+# - Keep the queue empty to let auto mode pick unseen Pexels/Pixabay stock clips.
+#
+# Example:
+# https://www.youtube.com/watch?v=xxxxxxxxxxx

@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+
+# Pipeline workspace and outputs
+build/
+dist/
+tools/
+*.part
+*.ytdl
+
+# Local models and secrets
+models/
+.env
+cookies.txt
+*.cookies
