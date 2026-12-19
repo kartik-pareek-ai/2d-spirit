@@ -293,6 +293,28 @@ class AnimeStylizer:
         return np.ascontiguousarray(stylized)
 
 
+def _strengthen_anime_look(rgb: np.ndarray) -> np.ndarray:
+    """Apply a mild, deterministic boost to make the anime look more obvious.
+
+    The transform is intentionally light (saturation/contrast lift plus a tiny
+    amount of unsharp masking) so it cannot create artifacts or break the
+    quality gate, while making flat skin tones and soft edges read as anime.
+    """
+    if rgb.dtype != np.uint8:
+        rgb = np.clip(rgb, 0, 255).astype(np.uint8)
+    # Saturation lift in HSV.
+    hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV).astype(np.float32)
+    hsv[:, :, 1] = np.clip(hsv[:, :, 1] * 1.12, 0.0, 255.0)
+    hsv[:, :, 2] = np.clip(hsv[:, :, 2] * 1.03, 0.0, 255.0)
+    boosted = cv2.cvtColor(hsv.astype(np.uint8), cv2.COLOR_HSV2RGB)
+    # Gentle contrast lift.
+    boosted = cv2.convertScaleAbs(boosted, alpha=1.04, beta=2.0)
+    # Very light unsharp mask for crisper anime edges.
+    blurred = cv2.GaussianBlur(boosted, (0, 0), sigmaX=1.0)
+    sharpened = cv2.addWeighted(boosted, 1.08, blurred, -0.08, 0.0)
+    return np.ascontiguousarray(np.clip(sharpened, 0, 255).astype(np.uint8))
+
+
 def animate_video(
     settings: Settings,
     input_video: str | Path,
@@ -389,6 +411,12 @@ def animate_video(
                 frame = cv2.resize(frame, (width, height), interpolation=cv2.INTER_AREA)
             rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             stylized_rgb = stylizer.stylize(rgb)
+            # Mild, deterministic strengthening of the anime look: AnimeGANv3
+            # output can keep a slightly human skin tone; a light
+            # saturation/contrast boost plus gentle sharpening makes the
+            # stylization read more clearly without changing geometry or
+            # breaking the quality gate / temporal stability.
+            stylized_rgb = _strengthen_anime_look(stylized_rgb)
             current = cv2.cvtColor(stylized_rgb, cv2.COLOR_RGB2BGR)
 
             small = cv2.resize(frame, (32, 32), interpolation=cv2.INTER_AREA)
