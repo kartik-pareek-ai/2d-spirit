@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import os
 import subprocess
 import sys
@@ -12,6 +13,20 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from vta.config import Settings  # noqa: E402
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _ensure_sample_fixture() -> None:
+    """Reassemble the committed sample fixture from base64 chunks when needed."""
+    sample = ROOT / "sample" / "sample.mp4"
+    if sample.is_file() and sample.stat().st_size > 10_000:
+        return
+    chunks = sorted((ROOT / "sample" / "chunks").glob("*.b64"))
+    if not chunks:
+        return
+    payload = "".join(path.read_text(encoding="utf-8") for path in chunks)
+    sample.parent.mkdir(parents=True, exist_ok=True)
+    sample.write_bytes(base64.b64decode("".join(payload.split())))
 
 
 @pytest.fixture
