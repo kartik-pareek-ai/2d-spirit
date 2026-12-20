@@ -28,6 +28,13 @@ def test_pick_style_order_prefers_requested_style():
     assert order == ["hayao", "shinkai", "jp_face"]
 
 
+def test_cartoon_style_retries_only_cartoon_model():
+    assert pick_style_order("cartoon") == ["cartoon"]
+    plan = plan_animation_attempts("cartoon", Settings(style="cartoon"))
+    assert [item.style for item in plan] == ["cartoon", "cartoon", "cartoon"]
+    assert [(item.width, item.height) for item in plan] == [(720, 1280), (576, 1024), (448, 768)]
+
+
 def test_pick_style_order_unknown_or_empty_falls_back_to_hayao():
     assert pick_style_order("") == pick_style_order("hayao")
     assert pick_style_order("does-not-exist")[0] == DEFAULT_STYLE
@@ -159,6 +166,7 @@ def test_ensure_model_unknown_style_raises(tmp_path: Path):
 
 
 def test_real_models_are_listed_with_https_urls_and_sha256():
+    assert STYLES["cartoon"].sha256 == "68fb08fa85f073627efc3148c0653aaf60ca86ba172a7c5586bd271dad47f422"
     for key, spec in STYLES.items():
         assert spec.key == key
         assert spec.url.startswith("https://")
