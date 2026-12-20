@@ -66,15 +66,6 @@ STYLES: dict[str, StyleSpec] = {
             "public mirror (6.1 MB, NHWC dynamic input). SHA-256 is enforced."
         ),
     ),
-
-    "cartoon": StyleSpec(
-        key="cartoon",
-        display_name="2D Cartoon",
-        filename="cartoongan-hosoda.onnx",
-        url="https://github.com/clibdev/CartoonGAN-Test-Pytorch-Torch/releases/download/1.0.0/cartoongan-hosoda.onnx",
-        sha256="68fb08fa85f073627efc3148c0653aaf60ca86ba172a7c5586bd271dad47f422",
-        source_note="CartoonGAN Hosoda ONNX release 1.0.0 (42.6 MB, NCHW BGR input, [-1, 1]); upstream repository is MIT-licensed.",
-    ),
 }
 STYLE_ORDER: tuple[str, ...] = ("hayao", "shinkai", "jp_face")
 DEFAULT_STYLE = "hayao"
@@ -150,11 +141,9 @@ def pick_style_order(preferred: str, day: date | datetime | str | None = None) -
     or anything else (falls back to Hayao).
     """
     value = (preferred or "").strip().lower()
-    if value == "cartoon":
-        return ["cartoon"]
     if value == "auto":
         first = STYLE_ORDER[_as_date(day).toordinal() % len(STYLE_ORDER)]
-    elif value in STYLE_ORDER:
+    elif value in STYLES:
         first = value
     else:
         first = DEFAULT_STYLE
@@ -176,14 +165,11 @@ def plan_animation_attempts(
     sizes = list(ANIMATION_SIZES)
     if len(sizes) < 3:
         sizes.extend([sizes[-1]] * (3 - len(sizes)))
-    if order[0] == "cartoon":
-        raw = [("cartoon", sizes[0]), ("cartoon", sizes[1]), ("cartoon", sizes[2])]
-    else:
-        raw = [
-            (order[0], sizes[0]),
-            (order[0], sizes[1]),
-            (order[1] if len(order) > 1 else order[0], sizes[2]),
-        ]
+    raw = [
+        (order[0], sizes[0]),
+        (order[0], sizes[1]),
+        (order[1] if len(order) > 1 else order[0], sizes[2]),
+    ]
     attempts: list[AnimationAttempt] = []
     for style, (width, height) in raw[: min(3, max(1, settings.animation_attempts))]:
         norm_w, norm_h = normalize_animation_size(width, height)
@@ -200,7 +186,7 @@ def ensure_model(
 ) -> Path:
     """Download and checksum-verify an ONNX model, caching it in models_dir."""
     if style_key not in STYLES:
-        raise ModelDownloadError(f"unknown animation style: {style_key!r}")
+        raise ModelDownloadError(f"unknown AnimeGANv3 style: {style_key!r}")
     spec = STYLES[style_key]
     models_dir = Path(settings.models_dir)
     target = models_dir / spec.filename
@@ -329,52 +315,41 @@ def _strengthen_anime_look(rgb: np.ndarray) -> np.ndarray:
     return np.ascontiguousarray(np.clip(sharpened, 0, 255).astype(np.uint8))
 
 
+def _strengthen_cartoon_look(rgb: np.ndarray) -> np.ndarray:
+    """Make the CartoonGAN output read as a flat 2D cartoon.
 
-class CartoonStylizer:
-    """CartoonGAN ONNX wrapper: NCHW BGR input normalized to [-1, 1]."""
-
-    def __init__(self, model_path: str | Path, threads: int = 4):
-        options = ort.SessionOptions()
-        options.intra_op_num_threads = max(1, int(threads))
-        options.inter_op_num_threads = 1
-        options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-        options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
-        try:
-            self.session = ort.InferenceSession(
-                str(model_path), sess_options=options, providers=["CPUExecutionProvider"]
-            )
-        except Exception as exc:
-            raise AnimationError(f"could not load CartoonGAN ONNX model {model_path}: {exc}") from exc
-        self.input = self.session.get_inputs()[0]
-        shape = list(self.input.shape)
-        if len(shape) != 4 or not (shape[1] == 3 or str(shape[1]) == "3"):
-            raise AnimationError(f"unexpected CartoonGAN input shape (expected NCHW): {shape}")
-        dims = (shape[3], shape[2])
-        self.fixed_size = (
-            (int(dims[0]), int(dims[1]))
-            if all(isinstance(dim, int) and dim > 0 for dim in dims)
-            else None
-        )
-
-    def stylize(self, rgb: np.ndarray) -> np.ndarray:
-        height, width = rgb.shape[:2]
-        bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
-        if self.fixed_size is not None and (width, height) != self.fixed_size:
-            bgr = cv2.resize(bgr, self.fixed_size, interpolation=cv2.INTER_AREA)
-        x = np.transpose(bgr.astype(np.float32) / 127.5 - 1.0, (2, 0, 1))[None, ...]
-        try:
-            output = self.session.run(None, {self.input.name: np.ascontiguousarray(x)})[0]
-        except Exception as exc:
-            raise AnimationError(f"CartoonGAN ONNX inference failed: {exc}") from exc
-        if output.ndim == 4:
-            output = output[0]
-        if output.ndim != 3 or output.shape[0] != 3:
-            raise AnimationError(f"unexpected CartoonGAN output shape: {output.shape}")
-        result = np.transpose(output, (1, 2, 0))
-        result = np.clip((result.astype(np.float32) + 1.0) * 127.5 + 0.5, 0, 255).astype(np.uint8)
-        if result.shape[:2] != (height, width):
-            result = cv2.resize(result, (width, height), interpolation=cv2.INTER_CUBIC)
-        return cv2.cvtColor(result, cv2.COLOR_BGR2RGB)
+    CartoonGAN alone can keep photographic shading, so this adds a stronger,
+    deterministic cartoon treatment: bilateral colour smoothing, colour
+    quantisation to a small palette, and dark outlines from a Canny edge map.
+    The transform keeps geometry and people intact and stays fast enough for
+    CPU video processing.
+    """
+    if rgb.dtype != np.uint8:
+        rgb = np.clip(rgb, 0, 255).astype(np.uint8)
+    bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+    # Smooth colours while preserving edges.
+    colour = cv2.bilateralFilter(bgr, d=9, sigmaColor=75, sigmaSpace=75)
+    # Quantise to a small, flat colour palette.
+    samples = colour.reshape(-1, 3).astype(np.float32)
+    criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 10, 1.0)
+    _, labels, centres = cv2.kmeans(
+        samples,
+        8,
+        None,
+        criteria,
+        2,
+        cv2.KMEANS_PP_CENTERS,
+    )
+    centres = np.uint8(centres)
+    quantised = centres[labels.flatten()].reshape(colour.shape)
+    # Build cartoon outlines from the original luminance.
+    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+    gray = cv2.medianBlur(gray, 5)
+    edges = cv2.Canny(gray, 60, 140)
+    edges = cv2.dilate(edges, np.ones((2, 2), dtype=np.uint8), iterations=1)
+    out = quantised.copy()
+    out[edges > 0] = (out[edges > 0].astype(np.uint16) * 15 // 100).astype(np.uint8)
+    return np.ascontiguousarray(cv2.cvtColor(out, cv2.COLOR_BGR2RGB))
 
 
 def animate_video(
@@ -399,11 +374,7 @@ def animate_video(
     total_frames = max(1, int(round(duration * fps)))
 
     resolved_model = Path(model_path) if model_path is not None else ensure_model(style_key, settings)
-    stylizer = (
-        CartoonStylizer(resolved_model, threads=settings.threads)
-        if style_key == "cartoon"
-        else AnimeStylizer(resolved_model, threads=settings.threads)
-    )
+    stylizer = AnimeStylizer(resolved_model, threads=settings.threads)
 
     capture = cv2.VideoCapture(str(input_video))
     if not capture.isOpened():
@@ -477,12 +448,13 @@ def animate_video(
                 frame = cv2.resize(frame, (width, height), interpolation=cv2.INTER_AREA)
             rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             stylized_rgb = stylizer.stylize(rgb)
-            # Mild, deterministic strengthening of the anime look: AnimeGANv3
-            # output can keep a slightly human skin tone; a light
-            # saturation/contrast boost plus gentle sharpening makes the
-            # stylization read more clearly without changing geometry or
-            # breaking the quality gate / temporal stability.
-            if style_key != "cartoon":
+            # Style-specific deterministic strengthening: anime styles get a
+            # light saturation/contrast boost, while the cartoon style gets a
+            # stronger flat-colour + outline treatment so it reads as 2D
+            # cartoon rather than a lightly filtered photo.
+            if style_key == "cartoon":
+                stylized_rgb = _strengthen_cartoon_look(stylized_rgb)
+            else:
                 stylized_rgb = _strengthen_anime_look(stylized_rgb)
             current = cv2.cvtColor(stylized_rgb, cv2.COLOR_RGB2BGR)
 
@@ -503,8 +475,7 @@ def animate_video(
                 speed = processed / elapsed
                 eta = (total_frames - processed) / speed if speed > 0 else 0.0
                 active_log.info(
-                    "%s %s %dx%d: %d/%d frames (%.2f fps, ETA %.0fs)",
-                    "Cartoon" if style_key == "cartoon" else "Anime",
+                    "Anime %s %dx%d: %d/%d frames (%.2f fps, ETA %.0fs)",
                     style_key,
                     width,
                     height,
