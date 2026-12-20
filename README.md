@@ -217,6 +217,17 @@ key is added to `seen.json`.
 If the queue is empty and neither stock key is set, the run fails with a clear
 message and does not change state.
 
+### Instagram profile mode
+
+When the manual queue is empty, auto mode randomly chooses one of the six
+profiles in `queue/profile_links.txt`, lists its reels with yt-dlp and cookies,
+and uses an unseen reel that is 60 seconds or shorter. Reels whose title or
+caption looks like a narrated katha are preferred. If the chosen profile has no
+usable unseen reel, the other profiles are tried. If cookies are missing or
+yt-dlp fails, the first unseen link from `queue/backup_links.txt` is used, and
+the next backup link is tried if that one fails. Every source is recorded in
+`state/seen.json` so a reel is never reused.
+
 ### yt-dlp downloads from GitHub runners
 
 - The workflow clones `Brainicism/bgutil-ytdlp-pot-provider` tag `2.0.2`,

@@ -38,7 +38,7 @@ USER_AGENT = (
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
     "Chrome/126.0 Safari/537.36"
 )
-MAX_DOWNLOAD_BYTES = 700 * 1024 * 1024
+MAX_DOWNLOAD_BYTES = 700 * 1024 * 1024  # keep dated Action checkpoints small
 DIRECT_SUFFIXES = {".mp4", ".m4v", ".mov", ".webm", ".mkv"}
 SECTION_MARGIN_SECONDS = 0.25
 DEFAULT_COBALT_API_URL = "https://api.cobalt.tools/"
@@ -562,7 +562,7 @@ def acquire(
             downloaded, settings, method="stock-direct", downloader="direct"
         )
 
-    if source.kind == "queue":
+    if source.kind in ("queue", "profile", "instagram", "backup"):
         return _acquire_remote(source.url, workdir, settings, source_env)
 
     raise AcquisitionError(f"unknown source kind: {source.kind!r}")

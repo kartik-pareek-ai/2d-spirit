@@ -54,6 +54,14 @@ def _env_path(name: str, default: Path) -> Path:
     return Path(raw).expanduser().resolve()
 
 
+def _env_path_with_aliases(names: tuple[str, ...], default: Path) -> Path:
+    for name in names:
+        raw = os.environ.get(name)
+        if raw is not None and raw.strip() != "":
+            return Path(raw).expanduser().resolve()
+    return default
+
+
 @dataclass(frozen=True)
 class Settings:
     """All non-secret pipeline settings. Secrets are read from env at use time."""
@@ -86,6 +94,9 @@ class Settings:
     smoothing: float = 0.25
     animation_attempts: int = 3
     stock_attempts: int = 3
+    profile_links_file: Path = REPO_ROOT / "queue" / "profile_links.txt"
+    backup_links_file: Path = REPO_ROOT / "queue" / "backup_links.txt"
+    profile_attempts: int = 10
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -138,4 +149,13 @@ class Settings:
             smoothing=smoothing,
             animation_attempts=max(1, _env_int("VTA_ANIMATION_ATTEMPTS", 3)),
             stock_attempts=max(1, _env_int("VTA_STOCK_ATTEMPTS", 3)),
+            profile_links_file=_env_path_with_aliases(
+                ("VTA_PROFILE_LINKS_FILE", "VTA_PROFILES_FILE", "VTA_INSTAGRAM_PROFILES_FILE"),
+                REPO_ROOT / "queue" / "profile_links.txt",
+            ),
+            backup_links_file=_env_path_with_aliases(
+                ("VTA_BACKUP_LINKS_FILE", "VTA_BACKUP_QUEUE_FILE", "VTA_BACKUP_FILE"),
+                REPO_ROOT / "queue" / "backup_links.txt",
+            ),
+            profile_attempts=max(1, _env_int("VTA_PROFILE_ATTEMPTS", 10)),
         )
