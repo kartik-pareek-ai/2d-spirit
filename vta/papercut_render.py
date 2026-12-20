@@ -229,15 +229,12 @@ def render_background(t: float, shot) -> Image.Image:
     flag_pts = [(220 + 6, 930 - 350), (220 + 112, 930 - 332 + w),
                 (220 + 86, 930 - 294 - w), (220 + 8, 930 - 300)]
     _poly(d, flag_pts, C["saffron"], border=8)
-    # birds
-    d.line  # placeholder
-    bd = d
-    bd.line  # noop
-    for i in range(4):
-        x = 600 + i * 60 + math.sin(t * 0.7 + i) * 10
-        y = 460 + i * 22
-        bd.arc((x - 19, y - 10, x + 1, y + 10), start=198, end=342, fill=(70, 55, 40), width=5)
-        bd.arc((x - 1, y - 10, x + 19, y + 10), start=198, end=342, fill=(70, 55, 40), width=5)
+    # birds (independent looping motion)
+    for i in range(5):
+        x = (600 + i * 70 + int(t * (18 + i * 4)) % 520) % 1100
+        y = 420 + i * 26 + math.sin(t * 0.9 + i * 1.3) * 14
+        d.arc((x - 19, y - 10, x + 1, y + 10), start=198, end=342, fill=(70, 55, 40), width=5)
+        d.arc((x - 1, y - 10, x + 19, y + 10), start=198, end=342, fill=(70, 55, 40), width=5)
     # platform
     _paper_rect(d, 430, 1430, 430, 60, C["stone"], r=14, border=10, seed=101)
     _paper_rect(d, 460, 1488, 370, 46, C["stoneDark"], r=12, border=9, seed=103)
@@ -513,18 +510,95 @@ def _draw_empathy_bubble(d, x, y, s, t, alpha):
     d.line([(x + 28 * s, y + 16 * s), (x + 20 * s, y + 22 * s)], fill=(192, 90, 69), width=6)
 
 
-def transform_layer(img: Image.Image, scale: float, ox: float, oy: float) -> Image.Image:
-    if scale != 1.0:
-        nw = max(1, int(img.width * scale))
-        nh = max(1, int(img.height * scale))
+OVERSCAN = 1.08
+
+
+def _world_to_screen(px: float, py: float, scale: float, focus: Tuple[float, float]) -> Tuple[float, float]:
+    """Map a world point to screen space for a layer at the given scale."""
+    return (W / 2.0 + (px - focus[0]) * scale, H / 2.0 + (py - focus[1]) * scale)
+
+
+def transform_layer(img: Image.Image, scale: float, focus: Tuple[float, float]) -> Image.Image:
+    """Scale a world layer around the focus point and crop to the safe frame.
+
+    The layer is rendered with overscan so the camera never sees its edges.
+    """
+    nw = max(1, int(round(img.width * scale)))
+    nh = max(1, int(round(img.height * scale)))
+    if (nw, nh) != img.size:
         img = img.resize((nw, nh), Image.BILINEAR)
+    ox = int(round(W / 2.0 - focus[0] * scale))
+    oy = int(round(H / 2.0 - focus[1] * scale))
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    canvas.paste(img, (int(ox), int(oy)), img)
+    canvas.paste(img, (ox, oy), img)
     return canvas
 
 
-def render_frame(t: float, shot, lt: float) -> Image.Image:
-    from vta.katha_timeline import shot_at, camera_at
+def _font(size: int):
+    from PIL import ImageFont
+    path = os.path.join(os.path.dirname(__file__), "assets", "NotoSansDevanagari-Regular.ttf")
+    if not os.path.exists(path):
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            import urllib.request
+            urllib.request.urlretrieve(
+                "https://github.com/googlefonts/noto-fonts/raw/main/hinted/ttf/NotoSansDevanagari/NotoSansDevanagari-Regular.ttf",
+                path)
+        except Exception:
+            pass
+    try:
+        return ImageFont.truetype(path, size)
+    except Exception:
+        return ImageFont.load_default()
+
+
+def _wrap_text(text: str, font, max_width: int) -> List[str]:
+    words = text.split()
+    lines: List[str] = []
+    cur = ""
+    for w in words:
+        trial = (cur + " " + w).strip()
+        if font.getlength(trial) <= max_width or not cur:
+            cur = trial
+        else:
+            lines.append(cur)
+            cur = w
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def draw_subtitle(img: Image.Image, text: str) -> Image.Image:
+    """Draw clean Devanagari subtitle at the bottom of the frame."""
+    if not text:
+        return img
+    font = _font(56)
+    lines = _wrap_text(text, font, W - 140)
+    line_h = 74
+    total_h = line_h * len(lines)
+    base_y = H - 150 - total_h
+    overlay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    od = ImageDraw.Draw(overlay)
+    # soft dark band behind text for readability
+    band_top = base_y - 26
+    band_bottom = base_y + total_h + 26
+    od.rounded_rectangle((40, band_top, W - 40, band_bottom), radius=28,
+                         fill=(24, 16, 10, 150))
+    img = Image.alpha_composite(img.convert("RGBA"), overlay)
+    d = ImageDraw.Draw(img)
+    for i, line in enumerate(lines):
+        tw = font.getlength(line)
+        x = (W - tw) / 2.0
+        y = base_y + i * line_h
+        # outline for contrast
+        for dx, dy in ((-3, 0), (3, 0), (0, -3), (0, 3)):
+            d.text((x + dx, y + dy), line, font=font, fill=(20, 12, 8, 230))
+        d.text((x, y), line, font=font, fill=(255, 246, 226, 255))
+    return img
+
+
+def render_frame(t: float, shot, lt: float, subtitle: str = "") -> Image.Image:
+    from vta.katha_timeline import camera_at
     focus, z = camera_at(shot, lt)
 
     # background layer
@@ -544,48 +618,50 @@ def render_frame(t: float, shot, lt: float) -> Image.Image:
 
     final = Image.new("RGBA", (W, H), (244, 230, 205, 255))
     for img, depth in layers:
-        scale = 1.0 + (z - 1.0) * depth
-        ox = W / 2.0 - focus[0] * scale
-        oy = H / 2.0 - focus[1] * scale
-        transformed = transform_layer(img, scale, ox, oy)
+        # World-space zoom: overscan the layer, then crop inside the safe frame.
+        scale = OVERSCAN * (1.0 + (z - 1.0) * depth)
+        transformed = transform_layer(img, scale, focus)
         final = Image.alpha_composite(final, transformed)
 
-    # overlay: grain + vignette + border
-    draw = ImageDraw.Draw(final)
-    # grain
+    # overlay: subtle grain only (no border, no rings)
     grain = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    gd = ImageDraw.Draw(grain)
     rng = _seeded(2026)
-    # sparse grain
     for _ in range(4000):
         gx = int(rng() * W)
         gy = int(rng() * H)
         gv = 140 + int(rng() * 115)
         grain.putpixel((gx, gy), (gv, gv, gv, 33))
     final = Image.alpha_composite(final, grain)
-    # vignette
-    vig = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    vd = ImageDraw.Draw(vig)
-    # radial-ish via concentric rectangles
-    for i in range(20):
-        frac = i / 20.0
-        a = int( (frac * frac) * 100 )
-        vd.rectangle((i * 20, i * 30, W - i * 20, H - i * 30), outline=(70, 45, 25, a))
-    final = Image.alpha_composite(final, vig)
-    # border
-    bd = ImageDraw.Draw(final)
-    bd.rectangle((0, 0, W - 1, H - 1), outline=(90, 60, 35), width=18)
 
-    # transition handling: fade in/out based on lt near boundaries
-    # (handled by caller via alpha? We'll just return frame; transitions as hard cuts mostly)
+    if subtitle:
+        final = draw_subtitle(final, subtitle)
     return final.convert("RGB")
+
+
+def _subtitle_at(subtitles, t: float) -> str:
+    if not subtitles:
+        return ""
+    for s in subtitles:
+        start = getattr(s, "start", None)
+        end = getattr(s, "end", None)
+        text = getattr(s, "text", None)
+        if start is None:
+            start = s.get("start", 0.0) if isinstance(s, dict) else 0.0
+        if end is None:
+            end = s.get("end", 0.0) if isinstance(s, dict) else 0.0
+        if text is None:
+            text = s.get("text", "") if isinstance(s, dict) else ""
+        if start <= t < end:
+            return text
+    return ""
 
 
 def render_video(plan, audio_path: Optional[str], out_path: str, fps: int = 30,
                  ffmpeg_bin: str = "ffmpeg") -> None:
-    from vta.katha_timeline import shot_at, build_plan
+    from vta.katha_timeline import shot_at
     duration = plan["duration"]
     shots = plan["shots"]
+    subtitles = plan.get("subtitles") or []
     total = int(duration * fps)
     # ffmpeg pipe
     args = [ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error",
@@ -603,7 +679,8 @@ def render_video(plan, audio_path: Optional[str], out_path: str, fps: int = 30,
     for i in range(total):
         t = i / fps
         shot, lt = shot_at(shots, t)
-        frame = render_frame(t, shot, lt)
+        sub = _subtitle_at(subtitles, t)
+        frame = render_frame(t, shot, lt, subtitle=sub)
         proc.stdin.write(frame.tobytes())
     proc.stdin.close()
     proc.wait()
