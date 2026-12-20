@@ -1,1 +1,86 @@
-PLACEHOLDER
+[
+  {
+    "start": 0.0,
+    "end": 3.5,
+    "location": "ashram_riverside",
+    "characters": ["seeker", "saint"],
+    "action": "seeker arrives at the ashram and asks the question with folded hands",
+    "emotion": "curious",
+    "camera": "wide",
+    "subtitle": "कोई पूछे सबसे बड़ा धर्म क्या है?",
+    "scene_id": "arrival_ask",
+    "props": ["river", "hut", "flag", "platform"]
+  },
+  {
+    "start": 3.5,
+    "end": 5.9,
+    "location": "ashram_seat",
+    "characters": ["saint"],
+    "action": "saint closes his eyes and thinks, hand on chin",
+    "emotion": "contemplative",
+    "camera": "close-up",
+    "subtitle": "कोई पूछे सबसे बड़ा धर्म क्या है?",
+    "scene_id": "saint_thinking",
+    "props": ["diya", "staff"]
+  },
+  {
+    "start": 5.9,
+    "end": 12.8,
+    "location": "ashram_seat",
+    "characters": ["saint", "seeker"],
+    "action": "saint explains the answer, hand on chest, seeker listens",
+    "emotion": "wise",
+    "camera": "medium",
+    "subtitle": "उसका एक शब्दों में उत्तर है:",
+    "scene_id": "saint_explains",
+    "props": ["diya"]
+  },
+  {
+    "start": 12.8,
+    "end": 15.4,
+    "location": "village_path",
+    "characters": ["aggressor", "victim"],
+    "action": "a small vignette shows one figure hurting another, then a red cross",
+    "emotion": "warning",
+    "camera": "medium",
+    "subtitle": "जो बात खुद को बुरी लगे,",
+    "scene_id": "warning_cutaway",
+    "props": ["vignette", "hurt_mark"]
+  },
+  {
+    "start": 15.4,
+    "end": 20.9,
+    "location": "ashram_riverside",
+    "characters": ["seeker"],
+    "action": "seeker reflects, hand on heart, head bowed",
+    "emotion": "moved",
+    "camera": "medium",
+    "subtitle": "जो बात खुद को बुरी लगे,",
+    "scene_id": "seeker_reflects",
+    "props": ["river"]
+  },
+  {
+    "start": 20.9,
+    "end": 23.3,
+    "location": "ashram_seat",
+    "characters": ["saint"],
+    "action": "saint gives the final line with an open, blessing hand",
+    "emotion": "blessing",
+    "camera": "close-up",
+    "subtitle": "वो दूसरों के साथ मत करो.",
+    "scene_id": "saint_final",
+    "props": ["diya", "open_hand"]
+  },
+  {
+    "start": 23.3,
+    "end": 26.7,
+    "location": "ashram_riverside",
+    "characters": ["seeker", "saint"],
+    "action": "seeker bows in gratitude, saint blesses, birds fly",
+    "emotion": "peaceful",
+    "camera": "wide",
+    "subtitle": "वो दूसरों के साथ मत करो.",
+    "scene_id": "resolution_bow",
+    "props": ["river", "birds", "flag"]
+  }
+]
