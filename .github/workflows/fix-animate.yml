@@ -1,0 +1,30 @@
+name: Fix animate syntax
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/stronger-cartoon-style
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Fix line
+        run: |
+          python3 - <<'PY'
+          p = 'vta/animate.py'
+          s = open(p).read()
+          bad = 'raise AnimationError(J            f"animation output incomplete: frames={processed}/{total_frames}, has_video={info.has_video}"'
+          good = 'raise AnimationError(\n            f"animation output incomplete: frames={processed}/{total_frames}, has_video={info.has_video}"'
+          if bad in s:
+              s = s.replace(bad, good)
+          open(p, 'w').write(s)
+          PY
+      - name: Commit and push
+        run: |
+          git config user.email "bot@example.com"
+          git config user.name "bot"
+          git add vta/animate.py
+          git diff --cached --quiet || git commit -m "fix: correct AnimationError call syntax"
+          git push origin feat/stronger-cartoon-style
