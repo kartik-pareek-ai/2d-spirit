@@ -89,7 +89,7 @@ class Settings:
     max_output_seconds: float = MAX_OUTPUT_SECONDS
     min_output_seconds: float = MIN_OUTPUT_SECONDS
 
-    style: str = "hayao"
+    style: str = "cartoon"
     threads: int = 4
     smoothing: float = 0.25
     animation_attempts: int = 3
@@ -144,7 +144,7 @@ class Settings:
             min_output_seconds=_env_float(
                 "VTA_MIN_OUTPUT_SECONDS", MIN_OUTPUT_SECONDS
             ),
-            style=os.environ.get("VTA_STYLE", "hayao").strip().lower() or "hayao",
+            style=os.environ.get("VTA_STYLE", "cartoon").strip().lower() or "cartoon",
             threads=threads,
             smoothing=smoothing,
             animation_attempts=max(1, _env_int("VTA_ANIMATION_ATTEMPTS", 3)),
