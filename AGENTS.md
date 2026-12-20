@@ -52,8 +52,10 @@ Guidance for coding agents working in `kartik-pareek-ai/video-to-anime`.
   of the selected window, non-silent audio, non-blank frames.
 - **AnimeGANv3 inputs are NHWC** `[1, H, W, 3]` in `[-1, 1]`; both dimensions
   must be multiples of 16. Lower-res attempts are 576x1024 and 448x768.
-  Attempts: primary style at 720x1280 → same style at lower res → next style at
-  lowest res. Model files are SHA-256 verified; a mismatch forces re-download.
+  Existing anime attempts remain primary → same-style retry → next-style fallback.
+  CartoonGAN uses NCHW BGR in `[-1, 1]`; cartoon retries stay on that model at
+  lower resolutions and must never fall back to an anime model. All model files
+  are SHA-256 verified; a mismatch forces re-download.
 - **Temporary public asset for Instagram** is a GitHub prerelease asset created
   in `GitHubReleaseStore.create_and_upload`; it must be deleted in a `finally`
   block even when publishing fails. Never leave a public release behind.
@@ -74,7 +76,7 @@ Guidance for coding agents working in `kartik-pareek-ai/video-to-anime`.
 | `vta/acquire.py` | `SourceItem`, `AcquiredMedia`, local/stock/queue acquisition, yt-dlp+POT, cobalt, direct chain |
 | `vta/stock.py` | Pexels/Pixabay parsing, fetch, filter, rank |
 | `vta/media.py` | ffprobe, preprocess, mux, quality gate, audio correlation |
-| `vta/animate.py` | `STYLES`, `pick_style_order`, `plan_animation_attempts`, `ensure_model`, `AnimeStylizer`, `animate_with_fallback` |
+| `vta/animate.py` | `STYLES`, `pick_style_order`, `plan_animation_attempts`, `ensure_model`, `AnimeStylizer`, `CartoonStylizer`, `animate_with_fallback` |
 | `vta/upload.py` | Metadata, YouTube resumable, Instagram Reels, `upload_all`, dry-run |
 | `vta/release_store.py` | Temporary GitHub release asset create/upload/delete |
 | `vta/pipeline.py` | `run_pipeline`, state transitions, CLI |

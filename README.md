@@ -72,7 +72,7 @@ once, then skips the source and tries the next stock candidate.
 | `vta/acquire.py` | Local/stock download, yt-dlp+POT, cobalt, direct; fallback chain |
 | `vta/stock.py` | Pexels/Pixabay search, parsing, ranking, dedupe |
 | `vta/media.py` | ffprobe/ffmpeg, preprocess, mux, quality gate, audio correlation |
-| `vta/animate.py` | AnimeGANv3 model registry/download/checksum, ONNX inference, retries |
+| `vta/animate.py` | AnimeGANv3 + CartoonGAN model registry/download/checksum, ONNX inference, retries |
 | `vta/upload.py`, `vta/release_store.py` | YouTube + Instagram uploads, dry-run, temp release asset |
 | `vta/pipeline.py` | Orchestration, state policy, CLI (`python3 -m vta.pipeline`) |
 | `queue/links.txt` | Manual FIFO queue (one URL per line) |
@@ -125,7 +125,7 @@ Add these in **Settings → Secrets and variables → Actions → Variables**:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `VTA_STYLE` | `hayao` | `hayao`, `shinkai`, `jp_face`, or `auto` (daily rotation) |
+| `VTA_STYLE` | `hayao` | `hayao`, `shinkai`, `jp_face`, `cartoon`, or `auto` (daily rotation across anime styles) |
 | `YOUTUBE_PRIVACY_STATUS` | `public` | `public`, `unlisted`, or `private` |
 | `YTDLP_PLAYER_CLIENTS` | empty | Passed as `youtube:player-client=...`, e.g. `mweb,tv,web_safari` (POT troubleshooting) |
 | `COBALT_API_URL` | `https://api.cobalt.tools/` | Base URL of a cobalt-compatible API |
@@ -313,7 +313,7 @@ checks that state and worker directories are untouched/removed.
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `DRY_RUN` | `0` | `1` forces dry-run uploads and no state changes |
-| `VTA_STYLE` | `hayao` | Style key or `auto` |
+| `VTA_STYLE` | `hayao` | `hayao`, `shinkai`, `jp_face`, `cartoon`, or `auto` |
 | `VTA_THREADS` | `4` | ONNX Runtime CPU threads |
 | `VTA_FPS` | `24` | `24` or `30` |
 | `VTA_WINDOW_SECONDS` | `52` | Target window for long inputs, must be in `[50, 55]` |
@@ -332,8 +332,10 @@ checks that state and worker directories are untouched/removed.
 | Hayao | `AnimeGANv3_Hayao_36.onnx` | Official `TachibanaYoshino/AnimeGANv3` v1.1.0 release | `95ba7b219073fd5b12f569bc38056ffd3019cf4caf15b1feb9f73d1286c9f69d` |
 | Shinkai | `AnimeGANv3_Shinkai_37.onnx` | Official v1.1.0 release | `8dc4d789c44db472447806583c56809e155280225b991bd79f9e2cb20793dcb9` |
 | JP face | `AnimeGANv3_JP_face_v1.0.onnx` | Pinned public mirror (`xuanhao44/AnimeGANv2`) because JP face is no longer in the official v1.1.0 release | `1e5f85aa230c64df96278b26bf51bc75d4327156e2f8606e613fa1574d8a6fff` |
+| 2D Cartoon | `cartoongan-hosoda.onnx` | `clibdev/CartoonGAN-Test-Pytorch-Torch` release `1.0.0` (Hosoda model) | `68fb08fa85f073627efc3148c0653aaf60ca86ba172a7c5586bd271dad47f422` |
 
-- The ONNX models are from `AnimeGANv3` v1.1.0 (`AnimeGANv3_Hayao_36.onnx` ~4.2 MB, `Shinkai` ~4.2 MB) plus the JP face model (~6.1 MB). Inputs are dynamic NHWC `[1, H, W, 3]`, RGB in `[-1, 1]`; both dimensions must be multiples of 16.
+- AnimeGANv3 models (Hayao ~4.2 MB, Shinkai ~4.2 MB, JP face ~6.1 MB) use NHWC RGB input in `[-1, 1]`.
+- `cartoon` uses a separate CartoonGAN Hosoda ONNX model (~42.6 MB), NCHW BGR input in `[-1, 1]`. This is a neural 2D cartoonization model, not an OpenCV filter. Retries stay on CartoonGAN at lower resolutions and never silently switch to an anime style. The upstream repository is MIT-licensed; retain attribution when redistributing the model. Training-data provenance is not separately documented upstream, so review it before commercial redistribution.
 - AnimeGANv3 has a custom license (non-commercial terms). The project owner
   explicitly accepts this and handles licensing/monetization separately.
 - Caching: workflow cache key `vta-models-v1-<os>-<hash of vta/animate.py>`.
