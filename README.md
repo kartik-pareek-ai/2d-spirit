@@ -276,6 +276,9 @@ upload log line is kept from a dry-run.
 - `dry_run = true`: force dry-run uploads and leave state untouched.
 - `dry_run = false` (default): real upload when credentials exist; otherwise
   automatic dry-run.
+- Dry-run previews use a 10 s window by default so review is faster. Set
+  `preview_seconds` to override it (for example `15` or `52`); setting it also
+  forces dry-run so a preview never uploads.
 
 ### Locally
 
@@ -315,7 +318,7 @@ checks that state and worker directories are untouched/removed.
 | `VTA_STYLE` | `hayao` | `hayao`, `shinkai`, `jp_face`, `cartoon`, or `auto` |
 | `VTA_THREADS` | `4` | ONNX Runtime CPU threads |
 | `VTA_FPS` | `24` | `24` or `30` |
-| `VTA_WINDOW_SECONDS` | `52` | Target window for long inputs, must be in `[50, 55]` |
+| `VTA_WINDOW_SECONDS` | `52` | Target window for long inputs, must be in `[50, 55]` for normal runs; dry-run previews default to 10 s |
 | `VTA_SMOOTHING` | `0.25` | Previous-frame blend weight (0-0.6), reset on scene cuts |
 | `VTA_ANIMATION_ATTEMPTS | `3` | 1-3 attempts (default: primary + 2 fallbacks)
 | `VTA_STOCK_ATTEMPTS` | `3` | Stock candidates tried per run |
