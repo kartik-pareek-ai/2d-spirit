@@ -93,17 +93,7 @@ jobs:
       - name: Reassemble sample fixture
         run: |
           set -euo pipefail
-          if [ ! -s sample/sample.mp4 ]; then
-            python3 - <<'PY'
-            import base64, pathlib
-            root = pathlib.Path("sample")
-            chunks = sorted((root / "chunks").glob("*.b64"))
-            if not chunks:
-                raise SystemExit("no sample chunks found")
-            payload = "".join(p.read_text(encoding="utf-8") for p in chunks)
-            (root / "sample.mp4").write_bytes(base64.b64decode("".join(payload.split())))
-            PY
-          fi
+          python3 -c "import base64,pathlib; root=pathlib.Path('sample'); chunks=sorted((root/'chunks').glob('*.b64')); payload=''.join(p.read_text(encoding='utf-8') for p in chunks); (root/'sample.mp4').write_bytes(base64.b64decode(''.join(payload.split())))"
           test -s sample/sample.mp4
 
       - name: Run pipeline
