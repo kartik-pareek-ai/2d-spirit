@@ -48,6 +48,27 @@ jobs:
             exit 1
           fi
           mkdir -p site/samples
+
+          # Preserve samples from earlier deploys using the live manifest.
+          base_url="https://kartik-pareek-ai.github.io/video-to-anime"
+          entries=""
+          if curl -fsSL "${base_url}/samples/manifest.json" -o old_manifest.json; then
+            python3 - <<'PY' > previous.txt
+import json
+for item in json.load(open("old_manifest.json")):
+    label = item.get("label", "")
+    if label and label.replace("-", "").replace("_", "").isalnum():
+        print(label)
+PY
+            while IFS= read -r old; do
+              [ -z "$old" ] && continue
+              [ "$old" = "$label" ] && continue
+              curl -fsSL "${base_url}/samples/${old}.mp4" -o "site/samples/${old}.mp4" || true
+              curl -fsSL "${base_url}/samples/${old}.json" -o "site/samples/${old}.json" || true
+              entries="${entries}${old}\n"
+            done < previous.txt
+          fi
+
           if [ -f _download/anime.mp4 ]; then
             cp _download/anime.mp4 "site/samples/${label}.mp4"
           elif [ -f _download/dist/anime.mp4 ]; then
@@ -58,21 +79,32 @@ jobs:
             exit 1
           fi
           if [ -f _download/report.json ]; then cp _download/report.json "site/samples/${label}.json"; fi
-          cat > site/index.html <<EOF
-          <!doctype html>
-          <html lang="en">
-          <head>
-          <meta charset="utf-8">
-          <meta name="viewport" content="width=device-width, initial-scale=1">
-          <title>Video to Anime preview</title>
-          <style>body{margin:0;background:#111;color:#eee;font-family:system-ui,sans-serif;text-align:center}video{max-height:90vh;max-width:100%;margin:0 auto;display:block}a{color:#8cf}</style>
-          </head>
-          <body>
-          <video src="samples/${label}.mp4" controls autoplay muted playsinline></video>
-          <p><a href="samples/${label}.mp4">Open video directly</a> | <a href="samples/${label}.json">Report</a></p>
-          </body>
-          </html>
-          EOF
+
+          LABEL="$label" PREV="$entries" python3 - <<'PY'
+import json, os, time
+prev = [x.strip() for x in os.environ.get("PREV", "").splitlines() if x.strip()]
+label = os.environ["LABEL"]
+items = [{"label": x, "url": f"samples/{x}.mp4", "report": f"samples/{x}.json"} for x in prev if x != label]
+items.insert(0, {"label": label, "url": f"samples/{label}.mp4", "report": f"samples/{label}.json"})
+json.dump(items, open("site/samples/manifest.json", "w"), indent=2)
+links = "\n".join(f'<li><a href="samples/{i["label"]}.mp4">{i["label"]}</a></li>' for i in items)
+html = f'''<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Video to Anime previews</title>
+<style>body{{margin:0;background:#111;color:#eee;font-family:system-ui,sans-serif;text-align:center}}video{{max-height:85vh;max-width:100%;margin:0 auto;display:block}}a{{color:#8cf}}ul{{list-style:none;padding:0}}</style>
+</head>
+<body>
+<video src="samples/{label}.mp4" controls autoplay muted playsinline></video>
+<p><a href="samples/{label}.mp4">Open video directly</a> | <a href="samples/{label}.json">Report</a></p>
+<ul>{links}</ul>
+</body>
+</html>
+'''
+open("site/index.html", "w").write(html)
+PY
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
