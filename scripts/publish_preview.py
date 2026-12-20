@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import subprocess
 import sys
 import urllib.error
 import urllib.request
@@ -62,7 +63,24 @@ def main() -> int:
     if source is None:
         print("anime.mp4 not found in artifact", file=sys.stderr)
         return 1
-    shutil.copyfile(source, samples / f"{label}.mp4")
+    dest = samples / f"{label}.mp4"
+    if shutil.which("ffmpeg"):
+        # Keep the published preview light so it loads quickly on phones.
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-i", str(source),
+                "-vf", "scale=-2:720",
+                "-c:v", "libx264", "-preset", "medium", "-crf", "28",
+                "-c:a", "aac", "-b:a", "96k",
+                "-movflags", "+faststart",
+                str(dest),
+            ],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    else:
+        shutil.copyfile(source, dest)
     report = download / "report.json"
     if report.is_file():
         shutil.copyfile(report, samples / f"{label}.json")
