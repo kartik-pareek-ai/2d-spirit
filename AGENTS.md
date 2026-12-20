@@ -36,6 +36,15 @@ Guidance for coding agents working in `kartik-pareek-ai/video-to-anime`.
   credentials, or a local/sample source must never touch `queue/links.txt`,
   `seen.json` or `upload_log.jsonl`. `_state_mode()` in `vta/pipeline.py` is the
   single source of truth.
+- **One real upload per IST day.** Before a real run, `run_pipeline()` checks
+  `upload_log.jsonl` for a real upload on today's IST date. If found, it raises
+  `DailyGuardSkip`; the CLI exits 0 and writes `skipped=1`. Dry-run previews are
+  not blocked. IST is UTC+05:30, so the 20:30 UTC cron belongs to the next IST
+  date.
+- **First-video approval gate.** `VTA_APPROVED` defaults to false. Unless
+  `vars.VTA_APPROVED == 'true'`, `daily-video.yml` forces `DRY_RUN=1` and a 10 s
+  preview. Do not enable the workflow or set the variable before Kartik approves
+  the first video.
 - **Upload log must not retain processed queue URLs.** `_source_for_log()`
   replaces them with `(removed after processing)`.
 - **Failed queue source stays at the head.** Stock failures try the next
@@ -109,9 +118,10 @@ access, the E2E test downloads and checksum-verifies the Hayao model.
 - `.github/workflows/ci.yml`: on `pull_request`, `push` to `main`,
   `workflow_dispatch`. Runs unit tests, then the real sample E2E with
   `DRY_RUN=1`. Job timeout 45 min.
-- `.github/workflows/daily-video.yml`: cron `30 12 * * *` (18:00 IST) and
-  `workflow_dispatch` (`source`: auto/queue/stock/sample; `dry_run`:
-  false/true). Builds the bgutil POT provider tag `2.0.2` in script mode, sets
+- `.github/workflows/daily-video.yml`: cron `30 20 * * *` (20:30 UTC = 02:00
+  IST next day) and `workflow_dispatch` (`source`: auto/queue/stock/sample;
+  `dry_run`: false/true). `VTA_APPROVED != 'true'` forces dry-run with a 10 s
+  window. Builds the bgutil POT provider tag `2.0.2` in script mode, sets
   `POT_SERVER_HOME`, caches models, runs `python3 -m vta.pipeline`, uploads the
   dry-run artifact when `dry_run=1`, commits the three state files when
   `state_dirty=1`, and deletes `build/`, `tools/`, `dist/` at the end.
@@ -128,9 +138,14 @@ Documented with setup steps in `README.md`. Secret names (never values):
 - Optional: `YTDLP_COOKIES_B64` (or `YTDLP_COOKIES`), `COBALT_API_KEY`
 - Automatic: `GITHUB_TOKEN` (not a user-managed secret)
 
-Repository variables: `VTA_STYLE`, `VTA_SMOOTHING`, `YOUTUBE_PRIVACY_STATUS`,
-`YTDLP_PLAYER_CLIENTS`, `COBALT_API_URL`, `IG_GRAPH_API_VERSION`,
-`IG_GRAPH_BASE_URL`.
+Repository variables: `VTA_STYLE`, `VTA_SMOOTHING`, `VTA_APPROVED` (default
+false), `YOUTUBE_PRIVACY_STATUS`, `YTDLP_PLAYER_CLIENTS`, `COBALT_API_URL`,
+`IG_GRAPH_API_VERSION`, `IG_GRAPH_BASE_URL`.
+
+Cloudflare Worker fallback lives in `cloudflare-scheduler/` (`moksh-daily-dispatch`,
+cron `*/5 20-22 * * *`). It uses only the `GITHUB_TOKEN` Worker secret and
+GitHub Actions `workflow_dispatch` with `source=auto`, `dry_run=false`. Do not
+commit a token or deploy it without Kartik's Cloudflare login and PAT.
 
 When adding a secret, env var or repo variable, update **all** of:
 `README.md` (setup + env table), this file if it affects invariants,

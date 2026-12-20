@@ -1,3 +1,4 @@
+import subprocess
 from pathlib import Path
 
 from vta.config import REPO_ROOT
@@ -11,7 +12,8 @@ AGENTS = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
 
 
 def test_daily_workflow_has_schedule_dispatch_and_permissions():
-    assert "cron: \"30 12 * * *\"" in DAILY
+    assert "cron: \"30 20 * * *\"" in DAILY
+    assert "30 12 * * *" not in DAILY
     assert "workflow_dispatch:" in DAILY
     assert "runs-on: ubuntu-latest" in DAILY
     assert "contents: write" in DAILY
@@ -52,15 +54,18 @@ def test_daily_workflow_passes_all_secret_and_variable_names():
         "COBALT_API_URL",
         "IG_GRAPH_API_VERSION",
         "IG_GRAPH_BASE_URL",
+        "VTA_APPROVED",
     ):
         assert f"vars.{name}" in DAILY, f"{name} missing from daily workflow"
     assert "DRY_RUN:" in DAILY
+    assert "vars.VTA_APPROVED != 'true'" in DAILY
+    assert "vars.VTA_APPROVED != 'true') && '10'" in DAILY
     assert "github.event.inputs.dry_run" in DAILY
     assert "github.event.inputs.style" in DAILY
     assert "github.event.inputs.smoothing" in DAILY
     assert "github.event.inputs.preview_seconds" in DAILY
     assert "github.event.inputs.dry_run == 'true'" in DAILY
-    assert "github.event.inputs.dry_run == 'true' && '10'" in DAILY
+    assert "github.event.inputs.dry_run == 'true' || vars.VTA_APPROVED != 'true') && '10'" in DAILY
     assert "github.event.inputs.preview_seconds != ''" in DAILY
     assert "VTA_WINDOW_SECONDS:" in DAILY
     assert "VTA_WINDOW_MIN_SECONDS:" in DAILY
@@ -68,7 +73,7 @@ def test_daily_workflow_passes_all_secret_and_variable_names():
 
 
 def test_daily_workflow_artifact_state_commit_and_cleanup_guards():
-    assert "if: success() && steps.run.outputs.dry_run == '1'" in DAILY
+    assert "if: success() && steps.run.outputs.dry_run == '1' && steps.run.outputs.skipped != '1'" in DAILY
     assert "actions/upload-artifact@v4" in DAILY
     assert "if: always() && !cancelled() && steps.run.outputs.state_dirty == '1'" in DAILY
     assert "git add queue/links.txt state/seen.json state/upload_log.jsonl" in DAILY
@@ -126,3 +131,35 @@ def test_sample_fixture_is_committed_and_not_empty():
     sample = REPO_ROOT / "sample" / "sample.mp4"
     assert sample.exists()
     assert sample.stat().st_size > 10_000
+
+
+def test_cloudflare_worker_files_and_config():
+    root = REPO_ROOT / "cloudflare-scheduler"
+    wrangler = (root / "wrangler.toml").read_text(encoding="utf-8")
+    worker = (root / "src" / "index.mjs").read_text(encoding="utf-8")
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    assert 'name = "moksh-daily-dispatch"' in wrangler
+    assert 'main = "src/index.mjs"' in wrangler
+    assert 'crons = ["*/5 20-22 * * *"]' in wrangler
+    assert 'GITHUB_REPO = "video-to-anime"' in wrangler
+    assert 'GITHUB_WORKFLOW = "daily-video.yml"' in wrangler
+    assert "PRIMARY_HOUR_UTC = 20" in worker
+    assert "PRIMARY_MINUTE_UTC = 30" in worker
+    assert "MAX_RUNS_PER_DAY = 3" in worker
+    assert "inputs: WORKFLOW_INPUTS" in worker
+    assert "GITHUB_TOKEN" in worker and "GITHUB_TOKEN" in readme
+    assert "npx wrangler deploy" in readme
+    assert "npx wrangler secret put GITHUB_TOKEN" in readme
+    assert "npx wrangler triggers list" in readme
+
+
+def test_cloudflare_worker_node_tests_pass():
+    root = REPO_ROOT / "cloudflare-scheduler"
+    completed = subprocess.run(
+        ["node", "--test", str(root / "test" / "worker.test.mjs")],
+        cwd=REPO_ROOT,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stdout + completed.stderr
