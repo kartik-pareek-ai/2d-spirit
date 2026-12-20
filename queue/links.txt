@@ -6,3 +6,4 @@
 #
 # Example:
 # https://www.youtube.com/watch?v=xxxxxxxxxxx
+https://raw.githubusercontent.com/bower-media-samples/big-buck-bunny-480p-30s/master/video.mp4
