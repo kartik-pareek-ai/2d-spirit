@@ -200,7 +200,7 @@ def ensure_model(
 ) -> Path:
     """Download and checksum-verify an ONNX model, caching it in models_dir."""
     if style_key not in STYLES:
-        raise ModelDownloadError(f"unknown AnimeGANv3 style: {style_key!r}")
+        raise ModelDownloadError(f"unknown animation style: {style_key!r}")
     spec = STYLES[style_key]
     models_dir = Path(settings.models_dir)
     target = models_dir / spec.filename
@@ -399,8 +399,11 @@ def animate_video(
     total_frames = max(1, int(round(duration * fps)))
 
     resolved_model = Path(model_path) if model_path is not None else ensure_model(style_key, settings)
-    stylizer = (CartoonStylizer(resolved_model, threads=settings.threads)
-                if style_key == "cartoon" else AnimeStylizer(resolved_model, threads=settings.threads))
+    stylizer = (
+        CartoonStylizer(resolved_model, threads=settings.threads)
+        if style_key == "cartoon"
+        else AnimeStylizer(resolved_model, threads=settings.threads)
+    )
 
     capture = cv2.VideoCapture(str(input_video))
     if not capture.isOpened():
@@ -500,7 +503,8 @@ def animate_video(
                 speed = processed / elapsed
                 eta = (total_frames - processed) / speed if speed > 0 else 0.0
                 active_log.info(
-                    "Anime %s %dx%d: %d/%d frames (%.2f fps, ETA %.0fs)",
+                    "%s %s %dx%d: %d/%d frames (%.2f fps, ETA %.0fs)",
+                    "Cartoon" if style_key == "cartoon" else "Anime",
                     style_key,
                     width,
                     height,
