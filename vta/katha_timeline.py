@@ -67,21 +67,48 @@ class Shot:
         return self.end - self.start
 
 
+# Camera presets per shot (focus x/y, zoom start/end). Ported from render_katha2.mjs
+# shotState, extended with parallax + transitions.
 CAMERA_PRESETS: List[Dict[str, Any]] = [
     {"focus": (540, 1180), "z0": 1.00, "z1": 1.05},
-    {"focus": (620, 1440), "z0": 1.55, "z1": 1.65},
-    {"focus": (300, 1500), "z0": 1.55, "z1": 1.65},
-    {"focus": (620, 1380), "z0": 2.30, "z1": 2.50},
-    {"focus": (300, 1500), "z0": 1.70, "z1": 1.80},
-    {"focus": (460, 1480), "z0": 1.15, "z1": 1.20},
-    {"focus": (620, 1420), "z0": 2.00, "z1": 2.20},
+    {"focus": (620, 1380), "z0": 2.20, "z1": 2.40},
+    {"focus": (620, 1400), "z0": 2.00, "z1": 2.20},
+    {"focus": (300, 1500), "z0": 1.60, "z1": 1.70},
+    {"focus": (540, 1200), "z0": 1.00, "z1": 1.00},
+    {"focus": (300, 1480), "z0": 2.00, "z1": 2.20},
+    {"focus": (620, 1400), "z0": 2.00, "z1": 2.20},
+    {"focus": (540, 1180), "z0": 1.00, "z1": 1.05},
 ]
 
 POSE_PRESETS: List[Dict[str, Any]] = [
-    {"seeker": {"headTilt": -0.05, "bobAmp": 2.0, "blink": True, "nod": 0.0}, "saint": {"armR": 0.55, "armL": 0.72, "headTilt": 0.03, "nodAmp": 2.0, "blink": True, "finger": False, "heart": False, "open": False}, "empathy": False},
-    {"seeker": {"headTilt": -0.08, "bobAmp": 2.0, "blink": True, "nod": 0.0}, "saint": {"armR": 0.55, "armL": 0.72, "headTilt": 0.05, "nodAmp": 1.0, "blink": True, "finger": False, "heart": False, "open": False, "nodEase": 6.0}, "empathy": False},
-    {"seeker": {"headTilt": 0.03, "bobAmp": 1.5, "blink": True, "nod": 0.0, "nodEase": 3.0}, "saint": {"armR": 0.55, "armL": 0.72, "headTilt": -0.02, "nodAmp": 2.0, "blink": False, "finger": True, "heart": True, "open": True, "armRaise": True}, "empathy": True},
-    {"seeker": {"headTilt": 0.04, "bobAmp": 1.5, "blink": True, "nod": 5.0, "nodEase": 4.0}, "saint": {"armR": -1.15, "armL": 0.72, "headTilt": 0.03, "nodAmp": 2.0, "blink": True, "finger": False, "heart": False, "open": True}, "empathy": False},
+    {
+        "seeker": {"headTilt": -0.05, "bobAmp": 2.0, "blink": True, "nod": 0.0},
+        "saint": {"armR": 0.55, "armL": 0.72, "headTilt": 0.03, "nodAmp": 2.0,
+                  "blink": True, "finger": False, "heart": False, "open": False},
+        "empathy": False,
+    },
+    {
+        "seeker": {"headTilt": -0.08, "bobAmp": 2.0, "blink": True, "nod": 0.0},
+        "saint": {"armR": 0.55, "armL": 0.72, "headTilt": 0.05, "nodAmp": 1.0,
+                  "blink": True, "finger": False, "heart": False, "open": False,
+                  "nodEase": 6.0},
+        "empathy": False,
+    },
+    {
+        "seeker": {"headTilt": 0.03, "bobAmp": 1.5, "blink": True, "nod": 0.0,
+                   "nodEase": 3.0},
+        "saint": {"armR": 0.55, "armL": 0.72, "headTilt": -0.02, "nodAmp": 2.0,
+                  "blink": False, "finger": True, "heart": True, "open": True,
+                  "armRaise": True},
+        "empathy": True,
+    },
+    {
+        "seeker": {"headTilt": 0.04, "bobAmp": 1.5, "blink": True, "nod": 5.0,
+                   "nodEase": 4.0},
+        "saint": {"armR": -1.15, "armL": 0.72, "headTilt": 0.03, "nodAmp": 2.0,
+                  "blink": True, "finger": False, "heart": False, "open": True},
+        "empathy": False,
+    },
 ]
 
 TRANSITIONS: List[str] = ["cut", "fade", "wipe", "fade"]
@@ -107,10 +134,16 @@ def split_clauses_from_audio(
 ) -> List[Clause]:
     if transcript:
         return clauses_from_transcript(transcript)
+    """Split an audio file into clauses using silence/energy.
+
+    Returns a list of Clause objects. Falls back to a scaled default plan if
+    detection fails or yields fewer than 2 segments.
+    """
     try:
         import tempfile, os
         fd, wav = tempfile.mkstemp(suffix=".wav")
         os.close(fd)
+        # Convert to mono 16k WAV, trimmed to duration_hint.
         cmd = [ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error",
                "-i", audio_path, "-t", str(duration_hint),
                "-ac", "1", "-ar", "16000", "-f", "wav", wav]
@@ -133,7 +166,9 @@ def split_clauses_from_audio(
             rms = math.sqrt(sum(s * s for s in chunk) / len(chunk))
             db = 20 * math.log10(rms / 32768.0 + 1e-9)
             energies.append(db)
+        # Find silence frames.
         silent = [e < silence_threshold_db for e in energies]
+        # Segment into non-silent runs.
         segments: List[Tuple[int, int]] = []
         i = 0
         nframes = len(energies)
@@ -149,12 +184,16 @@ def split_clauses_from_audio(
                 i += 1
         if len(segments) < 2:
             raise ValueError("too few segments")
+        # Convert to clauses, merging very short gaps.
         clauses: List[Clause] = []
         for idx, (a, b) in enumerate(segments):
             start = a * frame_ms / 1000.0
             end = b * frame_ms / 1000.0
+            # extend end to next segment start or duration
             if idx + 1 < len(segments):
                 nxt = segments[idx + 1][0] * frame_ms / 1000.0
+                end = min(duration_hint, (start + end) / 2 + 0) if False else end
+                # give clause the gap up to next speech start
                 end = min(duration_hint, nxt)
             else:
                 end = duration_hint
@@ -163,6 +202,7 @@ def split_clauses_from_audio(
             clauses.append(Clause(idx, round(start, 3), round(end, 3), ""))
         if len(clauses) < 2:
             raise ValueError("too few clauses")
+        # Renumber and trim to duration.
         out = []
         for idx, c in enumerate(clauses):
             s = max(0.0, c.start)
@@ -173,10 +213,12 @@ def split_clauses_from_audio(
             raise ValueError("too few clauses")
         return out
     except Exception:
+        # Fallback: scale default plan to duration_hint.
         return scale_default_clauses(duration_hint)
 
 
 def clauses_from_transcript(transcript: List[Tuple[float, float, str]]) -> List[Clause]:
+    """Build clauses from an ASR transcript: list of (start, end, text)."""
     out = []
     for idx, (s, e, text) in enumerate(transcript):
         if e <= s:
@@ -186,6 +228,7 @@ def clauses_from_transcript(transcript: List[Tuple[float, float, str]]) -> List[
 
 
 def scale_default_clauses(duration: float) -> List[Clause]:
+    """Scale the default 10 s clause plan to a new duration."""
     if duration <= 0:
         return []
     scale = duration / 10.0
@@ -196,6 +239,7 @@ def scale_default_clauses(duration: float) -> List[Clause]:
         if e > duration:
             e = duration
         out.append(Clause(c.index, round(s, 3), round(e, 3), c.text))
+    # Fix last end.
     if out:
         out[-1] = Clause(out[-1].index, out[-1].start, duration, out[-1].text)
     return out
@@ -203,10 +247,13 @@ def scale_default_clauses(duration: float) -> List[Clause]:
 
 def build_shot_list(clauses: List[Clause], duration: float,
                     scenes: Optional[List[Any]] = None) -> List[Shot]:
+    """Build a multi-shot plan from clauses."""
     if not clauses:
         clauses = scale_default_clauses(duration if duration > 0 else 10.0)
     shots: List[Shot] = []
     n = len(clauses)
+    # Empathy/thought-bubble shot: the clause that talks about hurting others,
+    # else the middle shot. Open-hand shot: the final clause.
     empathy_idx = -1
     for i, cl in enumerate(clauses):
         if "बुरी" in cl.text or "खुद" in cl.text:
@@ -264,6 +311,7 @@ def build_shot_list(clauses: List[Clause], duration: float,
             scene=(scenes[idx].scene_id if (scenes and idx < len(scenes)) else ""),
         )
         shots.append(shot)
+    # Ensure coverage of full duration: extend last shot if needed.
     if shots and shots[-1].end < duration - 1e-9:
         last = shots[-1]
         shots[-1] = Shot(
@@ -277,10 +325,12 @@ def build_shot_list(clauses: List[Clause], duration: float,
 
 
 def validate_shot_list(shots: List[Shot], duration: float) -> List[str]:
+    """Return a list of validation errors (empty == valid)."""
     errors: List[str] = []
     if not shots:
         errors.append("empty shot list")
         return errors
+    # coverage
     if abs(shots[0].start - 0.0) > 1e-6:
         errors.append("first shot does not start at 0")
     if abs(shots[-1].end - duration) > 1e-6:
@@ -297,10 +347,21 @@ def validate_shot_list(shots: List[Shot], duration: float) -> List[str]:
             errors.append(f"shot {s.id} has no layers")
         if "seeker" not in s.poses or "saint" not in s.poses:
             errors.append(f"shot {s.id} missing character poses")
+    # each shot must have a distinct story beat (only when scenes are used)
+    scenes = [s.scene for s in shots]
+    if any(scenes):
+        if any(not sc for sc in scenes):
+            errors.append("a shot is missing its scene/story beat")
+        if len(set(scenes)) != len(scenes):
+            errors.append("shots reuse the same story beat")
+    # final shot must include both characters
+    if shots and ("seeker" not in shots[-1].poses or "saint" not in shots[-1].poses):
+        errors.append("final shot does not include both characters")
     return errors
 
 
 def shot_at(shots: List[Shot], t: float) -> Tuple[Shot, float]:
+    """Return (shot, local_time) for a global time t."""
     for s in shots:
         if s.start <= t < s.end or (t >= s.end and s is shots[-1]):
             lt = (t - s.start) / s.duration if s.duration > 0 else 0.0
@@ -309,6 +370,7 @@ def shot_at(shots: List[Shot], t: float) -> Tuple[Shot, float]:
 
 
 def camera_at(shot: Shot, local_t: float) -> Tuple[Tuple[float, float], float]:
+    """Return (focus, zoom) interpolated for a shot."""
     e = _ease(local_t)
     cam = shot.camera
     z = cam["z0"] + (cam["z1"] - cam["z0"]) * e
@@ -319,6 +381,7 @@ def camera_at(shot: Shot, local_t: float) -> Tuple[Tuple[float, float], float]:
 def build_plan(duration: float = 10.0, audio_path: Optional[str] = None,
                ffmpeg_bin: str = "ffmpeg",
                transcript: Optional[List[Tuple[float, float, str]]] = None) -> Dict[str, Any]:
+    """High-level: clauses -> shots -> validated plan dict."""
     shot_clauses: List[Clause]
     subtitle_cues: List[Clause]
     if transcript:
@@ -331,9 +394,12 @@ def build_plan(duration: float = 10.0, audio_path: Optional[str] = None,
                 silence_threshold_db=-28.0, min_silence=0.15)
         except Exception:
             shot_clauses = scale_default_clauses(duration if duration > 0 else 10.0)
+        # Subtitle cues: prefer scaled default katha text, assigned by nearest cue.
         base_cues = scale_default_clauses(duration if duration > 0 else 10.0)
+        # If durations align with 10s default, keep original text.
         if abs(duration - 10.0) < 1e-9:
             base_cues = list(DEFAULT_CLAUSES_10S)
+        # assign text to shot clauses by midpoint
         assigned: List[Clause] = []
         for c in shot_clauses:
             mid = (c.start + c.end) / 2.0
@@ -343,6 +409,7 @@ def build_plan(duration: float = 10.0, audio_path: Optional[str] = None,
                     text = bc.text
                     break
             if not text and base_cues:
+                # nearest
                 nearest = min(base_cues, key=lambda b: abs(((b.start+b.end)/2.0) - mid))
                 text = nearest.text
             assigned.append(Clause(c.index, c.start, c.end, text))
@@ -360,6 +427,15 @@ def build_plan(duration: float = 10.0, audio_path: Optional[str] = None,
     if duration <= 0:
         shot_clauses = list(DEFAULT_CLAUSES_10S)
         subtitle_cues = list(shot_clauses)
+    # Split the long answer clause into two so we have 8 shots/beats.
+    if len(shot_clauses) == 7:
+        c2 = shot_clauses[2]
+        if c2.end - c2.start >= 1.0:
+            mid = round((c2.start + c2.end) / 2.0, 3)
+            left = Clause(c2.index, c2.start, mid, c2.text)
+            right = Clause(c2.index, mid, c2.end, c2.text)
+            shot_clauses = list(shot_clauses[:2]) + [left, right] + list(shot_clauses[3:])
+            subtitle_cues = shot_clauses
     _clause_dicts = [c.__dict__ for c in shot_clauses]
     _scenes = None
     if _plan_scenes is not None:
