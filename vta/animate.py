@@ -584,7 +584,8 @@ def animate_video(
         raise AnimationError(f"encoder wrote an unusable video: {exc}") from exc
     if not info.has_video or processed != total_frames:
         output.unlink(missing_ok=True)
-        raise AnimationError(J            f"animation output incomplete: frames={processed}/{total_frames}, has_video={info.has_video}"
+        raise AnimationError(
+            f"animation output incomplete: frames={processed}/{total_frames}, has_video={info.has_video}"
         )
     return {"frames": float(processed), "seconds": elapsed}
 
