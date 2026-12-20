@@ -45,15 +45,14 @@ once, then skips the source and tries the next stock candidate.
 3. **Preprocess** — accurate trim, center-crop to 9:16, scale to 720x1280,
    24 fps, light `tpad` so video covers the audio.
 4. **Animate** — AnimeGANv3 ONNX, CPU, 4 threads, light motion-aware temporal
-   smoothing. Attempts: primary style at 720x1280 → same style at 576x1024 →
-   another style at 448x768. Model files are cached and SHA-256 verified.
+   smoothing. Attempts: primary style at 720x1280 → same style at 576x1024 →   another style at 448x768. Model files are cached and SHA-256 verified.
 5. **Mux** — cut the original audio window to WAV, upscale anime frames to
    1080x1920, encode H.264 + AAC with faststart.
 6. **Quality gate** — checks listed above; one re-mux retry.
 7. **Upload**
    - YouTube Data API resumable upload with OAuth refresh token.
    - Instagram Reels through the Meta Graph API. The Reel needs a public URL, so
-     the pipeline creates a temporary GitHub prerelease asset, uploads
+     the pipeline creates a temporary GitHub prerelease asset, uploads 
      `video.mp4`, publishes the Reel, then deletes the release and its tag.
    - Any platform without complete credentials is dry-run independently.
 8. **Cleanup / state** — worker directory, cookies, temp audio/video and the
@@ -70,10 +69,10 @@ once, then skips the source and tries the next stock candidate.
 | `vta/queue.py`, `vta/seen.py`, `vta/fsutil.py` | FIFO queue, seen.json dedupe, atomic writes |
 | `vta/audio_window.py` | Audio-first window selection, raw PCM decode, WAV cut |
 | `vta/acquire.py` | Local/stock download, yt-dlp+POT, cobalt, direct; fallback chain |
-| `vta/stock.py` | Pexels/Pixabay search, parsing, ranking, dedupe |
+| `vta/stock.py` | Pexels/Pixabay search, parsing, ranking/dedupe |
 | `vta/media.py` | ffprobe/ffmpeg, preprocess, mux, quality gate, audio correlation |
 | `vta/animate.py` | AnimeGANv3 + CartoonGAN model registry/download/checksum, ONNX inference, retries |
-| `vta/upload.py`, `vta/release_store.py` | YouTube + Instagram uploads, dry-run, temp release asset |
+| `vta/upload.py` | `vta/release_store.py` | YouTube + Instagram uploads, dry-run, temp release asset |
 | `vta/pipeline.py` | Orchestration, state policy, CLI (`python3 -m vta.pipeline`) |
 | `queue/links.txt` | Manual FIFO queue (one URL per line) |
 | `state/seen.json`, `state/upload_log.jsonl` | Dedupe set and upload history |
@@ -106,12 +105,12 @@ Never commit a secret value, and never paste one into an issue, PR or chat.
 | `INSTAGRAM_BUSINESS_ACCOUNT_ID` | Instagram real upload | Numeric IG professional account ID (not the username) |
 | `INSTAGRAM_ACCESS_TOKEN` | Instagram real upload | Long-lived Meta token with `instagram_content_publish` |
 | `PEXELS_API_KEY` | Auto stock mode | Free from <https://www.pexels.com/api/> |
-| `PIXABAY_API_KEY` | Auto stock mode | Free from <https://pixabay.com/api/docs/> |
+| `PIXABAY_API_KEY` | Stock mode | Free from <https://pixabay.com/api/docs/> |
 | `YTDLP_COOKIES_B64` | Optional | Base64 of a Netscape `cookies.txt` for yt-dlp when datacenter IPs get bot checks |
 | `YTDLP_COOKIES` | Optional | Raw cookies text (same purpose; `_B64` wins if both are set) |
 | `COBALT_API_KEY` | Optional | Only if your cobalt API endpoint requires a bearer key |
 
-`GITHUB_TOKEN` is **automatic** in Actions (do not add it as a secret). It is
+@RY_RUN` is **automatic** in Actions (do not add it as a secret). It is
 used for the temporary release asset and for pushing state commits.
 
 Auto stock mode needs **at least one** of `PEXELS_API_KEY` / `PIXABAY_API_KEY`
@@ -125,7 +124,7 @@ Add these in **Settings → Secrets and variables → Actions → Variables**:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `VTA_STYLE` | `hayao` | `hayao`, `shinkai`, `jp_face`, `cartoon`, or `auto` (daily rotation across anime styles) |
+| `VTA_STYLE` | `hayao` | `hayao`, `shinkai`, `jp_face`, gcartooon `, or `auto` (daily rotation across anime styles) |
 | `YOUTUBE_PRIVACY_STATUS` | `public` | `public`, `unlisted`, or `private` |
 | `YTDLP_PLAYER_CLIENTS` | empty | Passed as `youtube:player-client=...`, e.g. `mweb,tv,web_safari` (POT troubleshooting) |
 | `COBALT_API_URL` | `https://api.cobalt.tools/` | Base URL of a cobalt-compatible API |
@@ -236,7 +235,7 @@ message and does not change state.
      the POT provider troubleshooting notes).
   3. Point `COBALT_API_URL` at a working cobalt-compatible API, optionally with
      `COBALT_API_KEY`.
-  4. A queue link that ends in `.mp4`/`.mov`/`.webm` can be fetched directly as
+  4. A queue link that ends in `.mp4`/`.mov`/ .webm` can be fetched directly as
      the last fallback.
 
 ## Dry-run mode
@@ -318,10 +317,10 @@ checks that state and worker directories are untouched/removed.
 | `VTA_FPS` | `24` | `24` or `30` |
 | `VTA_WINDOW_SECONDS` | `52` | Target window for long inputs, must be in `[50, 55]` |
 | `VTA_SMOOTHING` | `0.25` | Previous-frame blend weight (0-0.6), reset on scene cuts |
-| `VTA_ANIMATION_ATTEMPTS` | `3` | 1-3 attempts (default: primary + 2 fallbacks) |
+| `VTA_ANIMATION_ATTEMPTS | `3` | 1-3 attempts (default: primary + 2 fallbacks)
 | `VTA_STOCK_ATTEMPTS` | `3` | Stock candidates tried per run |
 | `VTA_MODELS_DIR` | `~/.cache/vta-models` | Model cache |
-| `VTA_QUEUE_FILE`, `VTA_SEEN_FILE`, `VTA_UPLOAD_LOG_FILE` | repo paths | Override state paths (tests) |
+| `VTA_QUEUE_FILE`, `VTA_SEEN_FILE0, `VTA_UPLOAD_LOG_FILE` | repo paths | Override state paths (tests) |
 | `YTDLP_TIMEOUT` | `1800` | Per yt-dlp call timeout in seconds |
 | `IG_POLL_ATTEMPTS`, `IG_POLL_INTERVAL` | `30`, `10` | Instagram container polling |
 
@@ -335,7 +334,7 @@ checks that state and worker directories are untouched/removed.
 | 2D Cartoon | `cartoongan-hosoda.onnx` | `clibdev/CartoonGAN-Test-Pytorch-Torch` release `1.0.0` (Hosoda model) | `68fb08fa85f073627efc3148c0653aaf60ca86ba172a7c5586bd271dad47f422` |
 
 - AnimeGANv3 models (Hayao ~4.2 MB, Shinkai ~4.2 MB, JP face ~6.1 MB) use NHWC RGB input in `[-1, 1]`.
-- `cartoon` uses a separate CartoonGAN Hosoda ONNX model (~42.6 MB), NCHW BGR input in `[-1, 1]`. This is a neural 2D cartoonization model, not an OpenCV filter. Retries stay on CartoonGAN at lower resolutions and never silently switch to an anime style. The upstream repository is MIT-licensed; retain attribution when redistributing the model. Training-data provenance is not separately documented upstream, so review it before commercial redistribution.
+- `cartoon` uses the CartoonGAN Hosoda ONNX model (~42.6 MB), NCHW BGR input in `[-1, 1]`, plus a deterministic CPU post-process (bilateral colour smoothing, 8-colour quantisation and Canny outlines) so the result reads as a flat 2D cartoon instead of a lightly filtered photo. Retries stay on CartoonGAN at lower resolutions and never silently switch to an anime style. The upstream repository is MIT-licensed; retain attribution when redistributing the model. Training-data provenance is not separately documented upstream, so review it before commercial redistribution.
 - AnimeGANv3 has a custom license (non-commercial terms). The project owner
   explicitly accepts this and handles licensing/monetization separately.
 - Caching: workflow cache key `vta-models-v1-<os>-<hash of vta/animate.py>`.

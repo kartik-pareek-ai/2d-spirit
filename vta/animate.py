@@ -330,6 +330,45 @@ def _strengthen_anime_look(rgb: np.ndarray) -> np.ndarray:
 
 
 
+def _strengthen_cartoon_look(rgb: np.ndarray) -> np.ndarray:
+    """Make the CartoonGAN output read as a flat 2D cartoon.
+
+    CartoonGAN alone can keep photographic shading, so this adds a stronger,
+    deterministic cartoon treatment: bilateral colour smoothing, colour
+    quantisation to a small palette, and dark outlines from a Canny edge map.
+    The transform keeps geometry and people intact and stays fast enough for
+    CPU video processing.
+    """
+    if rgb.dtype != np.uint8:
+        rgb = np.clip(rgb, 0, 255).astype(np.uint8)
+    bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+    # Smooth colours while preserving edges.
+    colour = cv2.bilateralFilter(bgr, d=9, sigmaColor=75, sigmaSpace=75)
+    # Quantise to a small, flat colour palette.
+    samples = colour.reshape(-1, 3).astype(np.float32)
+    criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 10, 1.0)
+    _, labels, centres = cv2.kmeans(
+        samples,
+        8,
+        None,
+        criteria,
+        2,
+        cv2.KMEANS_PP_CENTERS,
+    )
+    centres = np.uint8(centres)
+    quantised = centres[labels.flatten()].reshape(colour.shape)
+    # Build cartoon outlines from the original luminance.
+    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+    gray = cv2.medianBlur(gray, 5)
+    edges = cv2.Canny(gray, 60, 140)
+    edges = cv2.dilate(edges, np.ones((2, 2), dtype=np.uint8), iterations=1)
+    out = quantised.copy()
+    out[edges > 0] = (out[edges > 0].astype(np.uint16) * 15 // 100).astype(np.uint8)
+    return np.ascontiguousarray(cv2.cvtColor(out, cv2.COLOR_BGR2RGB))
+
+
+
+
 class CartoonStylizer:
     """CartoonGAN ONNX wrapper: NCHW BGR input normalized to [-1, 1]."""
 
@@ -477,12 +516,13 @@ def animate_video(
                 frame = cv2.resize(frame, (width, height), interpolation=cv2.INTER_AREA)
             rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             stylized_rgb = stylizer.stylize(rgb)
-            # Mild, deterministic strengthening of the anime look: AnimeGANv3
-            # output can keep a slightly human skin tone; a light
-            # saturation/contrast boost plus gentle sharpening makes the
-            # stylization read more clearly without changing geometry or
-            # breaking the quality gate / temporal stability.
-            if style_key != "cartoon":
+            # Style-specific deterministic strengthening. Anime styles keep a
+            # light saturation/contrast boost; the cartoon style gets a stronger
+            # flat-colour + outline treatment so it reads as 2D cartoon rather
+            # than a lightly filtered photo.
+            if style_key == "cartoon":
+                stylized_rgb = _strengthen_cartoon_look(stylized_rgb)
+            else:
                 stylized_rgb = _strengthen_anime_look(stylized_rgb)
             current = cv2.cvtColor(stylized_rgb, cv2.COLOR_RGB2BGR)
 
@@ -591,7 +631,7 @@ def animate_with_fallback(
                 output_path=output,
                 style=attempt.style,
                 width=attempt.width,
-                height=attempt.height,
+                 height=attempt.height,
                 frames=int(stats["frames"]),
                 seconds=float(stats["seconds"]),
                 attempts_failed=number - 1,
