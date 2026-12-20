@@ -66,6 +66,15 @@ STYLES: dict[str, StyleSpec] = {
             "public mirror (6.1 MB, NHWC dynamic input). SHA-256 is enforced."
         ),
     ),
+
+    "cartoon": StyleSpec(
+        key="cartoon",
+        display_name="2D Cartoon",
+        filename="cartoongan-hosoda.onnx",
+        url="https://github.com/clibdev/CartoonGAN-Test-Pytorch-Torch/releases/download/1.0.0/cartoongan-hosoda.onnx",
+        sha256="68fb08fa85f073627efc3148c0653aaf60ca86ba172a7c5586bd271dad47f422",
+        source_note="CartoonGAN Hosoda ONNX release 1.0.0 (42.6 MB, NCHW BGR input, [-1, 1]); upstream repository is MIT-licensed.",
+    ),
 }
 STYLE_ORDER: tuple[str, ...] = ("hayao", "shinkai", "jp_face")
 DEFAULT_STYLE = "hayao"
@@ -141,9 +150,11 @@ def pick_style_order(preferred: str, day: date | datetime | str | None = None) -
     or anything else (falls back to Hayao).
     """
     value = (preferred or "").strip().lower()
+    if value == "cartoon":
+        return ["cartoon"]
     if value == "auto":
         first = STYLE_ORDER[_as_date(day).toordinal() % len(STYLE_ORDER)]
-    elif value in STYLES:
+    elif value in STYLE_ORDER:
         first = value
     else:
         first = DEFAULT_STYLE
@@ -165,11 +176,14 @@ def plan_animation_attempts(
     sizes = list(ANIMATION_SIZES)
     if len(sizes) < 3:
         sizes.extend([sizes[-1]] * (3 - len(sizes)))
-    raw = [
-        (order[0], sizes[0]),
-        (order[0], sizes[1]),
-        (order[1] if len(order) > 1 else order[0], sizes[2]),
-    ]
+    if order[0] == "cartoon":
+        raw = [("cartoon", sizes[0]), ("cartoon", sizes[1]), ("cartoon", sizes[2])]
+    else:
+        raw = [
+            (order[0], sizes[0]),
+            (order[0], sizes[1]),
+            (order[1] if len(order) > 1 else order[0], sizes[2]),
+        ]
     attempts: list[AnimationAttempt] = []
     for style, (width, height) in raw[: min(3, max(1, settings.animation_attempts))]:
         norm_w, norm_h = normalize_animation_size(width, height)
@@ -315,6 +329,54 @@ def _strengthen_anime_look(rgb: np.ndarray) -> np.ndarray:
     return np.ascontiguousarray(np.clip(sharpened, 0, 255).astype(np.uint8))
 
 
+
+class CartoonStylizer:
+    """CartoonGAN ONNX wrapper: NCHW BGR input normalized to [-1, 1]."""
+
+    def __init__(self, model_path: str | Path, threads: int = 4):
+        options = ort.SessionOptions()
+        options.intra_op_num_threads = max(1, int(threads))
+        options.inter_op_num_threads = 1
+        options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+        try:
+            self.session = ort.InferenceSession(
+                str(model_path), sess_options=options, providers=["CPUExecutionProvider"]
+            )
+        except Exception as exc:
+            raise AnimationError(f"could not load CartoonGAN ONNX model {model_path}: {exc}") from exc
+        self.input = self.session.get_inputs()[0]
+        shape = list(self.input.shape)
+        if len(shape) != 4 or not (shape[1] == 3 or str(shape[1]) == "3"):
+            raise AnimationError(f"unexpected CartoonGAN input shape (expected NCHW): {shape}")
+        dims = (shape[3], shape[2])
+        self.fixed_size = (
+            (int(dims[0]), int(dims[1]))
+            if all(isinstance(dim, int) and dim > 0 for dim in dims)
+            else None
+        )
+
+    def stylize(self, rgb: np.ndarray) -> np.ndarray:
+        height, width = rgb.shape[:2]
+        bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+        if self.fixed_size is not None and (width, height) != self.fixed_size:
+            bgr = cv2.resize(bgr, self.fixed_size, interpolation=cv2.INTER_AREA)
+        x = np.transpose(bgr.astype(np.float32) / 127.5 - 1.0, (2, 0, 1))[None, ...]
+        try:
+            output = self.session.run(None, {self.input.name: np.ascontiguousarray(x)})[0]
+        except Exception as exc:
+            raise AnimationError(f"CartoonGAN ONNX inference failed: {exc}") from exc
+        if output.ndim == 4:
+            output = output[0]
+        if output.ndim != 3 or output.shape[0] != 3:
+            raise AnimationError(f"unexpected CartoonGAN output shape: {output.shape}")
+        result = np.transpose(output, (1, 2, 0))
+        result = np.clip((result.astype(np.float32) + 1.0) * 127.5 + 0.5, 0, 255).astype(np.uint8)
+        if result.shape[:2] != (height, width):
+            result = cv2.resize(result, (width, height), interpolation=cv2.INTER_CUBIC)
+        return cv2.cvtColor(result, cv2.COLOR_BGR2RGB)
+
+
 def animate_video(
     settings: Settings,
     input_video: str | Path,
@@ -337,7 +399,7 @@ def animate_video(
     total_frames = max(1, int(round(duration * fps)))
 
     resolved_model = Path(model_path) if model_path is not None else ensure_model(style_key, settings)
-    stylizer = AnimeStylizer(resolved_model, threads=settings.threads)
+    stylizer = (CartoonStylizer(resolved_model, threads=settings.threads)\n                if style_key == "cartoon" else AnimeStylizer(resolved_model, threads=settings.threads))
 
     capture = cv2.VideoCapture(str(input_video))
     if not capture.isOpened():
@@ -416,7 +478,7 @@ def animate_video(
             # saturation/contrast boost plus gentle sharpening makes the
             # stylization read more clearly without changing geometry or
             # breaking the quality gate / temporal stability.
-            stylized_rgb = _strengthen_anime_look(stylized_rgb)
+            if style_key != "cartoon":\n                stylized_rgb = _strengthen_anime_look(stylized_rgb)
             current = cv2.cvtColor(stylized_rgb, cv2.COLOR_RGB2BGR)
 
             small = cv2.resize(frame, (32, 32), interpolation=cv2.INTER_AREA)
