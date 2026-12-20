@@ -2,8 +2,8 @@ name: Daily Video
 
 on:
   schedule:
-    # 12:30 UTC = 18:00 IST, every day.
-    - cron: "30 12 * * *"
+    # 20:30 UTC = 02:00 IST next day, every day.
+    - cron: "30 20 * * *"
   workflow_dispatch:
     inputs:
       source:
@@ -95,12 +95,12 @@ jobs:
         env:
           # DRY_RUN=1 forces dry-run. Unset/0 still dry-runs any platform whose
           # secrets are missing, and leaves state unchanged if no platform has keys.
-          DRY_RUN: ${{ (github.event.inputs.dry_run == 'true' || github.event.inputs.preview_seconds != '') && '1' || '0' }}
+          DRY_RUN: ${{ (github.event.inputs.dry_run == 'true' || github.event.inputs.preview_seconds != '' || vars.VTA_APPROVED != 'true') && '1' || '0' }}
           VTA_STYLE: ${{ github.event.inputs.style != '' && github.event.inputs.style != 'default' && github.event.inputs.style || vars.VTA_STYLE || 'hayao' }}
           VTA_SMOOTHING: ${{ github.event.inputs.smoothing != '' && github.event.inputs.smoothing || vars.VTA_SMOOTHING || '0.25' }}
-          VTA_WINDOW_SECONDS: ${{ github.event.inputs.preview_seconds || (github.event.inputs.dry_run == 'true' && '10' || vars.VTA_WINDOW_SECONDS || '52') }}
-          VTA_WINDOW_MIN_SECONDS: ${{ github.event.inputs.preview_seconds || (github.event.inputs.dry_run == 'true' && '10' || vars.VTA_WINDOW_MIN_SECONDS || '50') }}
-          VTA_WINDOW_MAX_SECONDS: ${{ github.event.inputs.preview_seconds || (github.event.inputs.dry_run == 'true' && '10' || vars.VTA_WINDOW_MAX_SECONDS || '55') }}
+          VTA_WINDOW_SECONDS: ${{ github.event.inputs.preview_seconds || ((github.event.inputs.dry_run == 'true' || vars.VTA_APPROVED != 'true') && '10' || vars.VTA_WINDOW_SECONDS || '52') }}
+          VTA_WINDOW_MIN_SECONDS: ${{ github.event.inputs.preview_seconds || ((github.event.inputs.dry_run == 'true' || vars.VTA_APPROVED != 'true') && '10' || vars.VTA_WINDOW_MIN_SECONDS || '50') }}
+          VTA_WINDOW_MAX_SECONDS: ${{ github.event.inputs.preview_seconds || ((github.event.inputs.dry_run == 'true' || vars.VTA_APPROVED != 'true') && '10' || vars.VTA_WINDOW_MAX_SECONDS || '55') }}
           YOUTUBE_PRIVACY_STATUS: ${{ vars.YOUTUBE_PRIVACY_STATUS || 'public' }}
           YTDLP_PLAYER_CLIENTS: ${{ vars.YTDLP_PLAYER_CLIENTS }}
           COBALT_API_URL: ${{ vars.COBALT_API_URL }}
@@ -123,7 +123,7 @@ jobs:
           python -m vta.pipeline --source "${{ github.event.inputs.source || 'auto' }}" --github-output "$GITHUB_OUTPUT"
 
       - name: Upload dry-run video for inspection
-        if: success() && steps.run.outputs.dry_run == '1'
+        if: success() && steps.run.outputs.dry_run == '1' && steps.run.outputs.skipped != '1'
         uses: actions/upload-artifact@v4
         with:
           name: anime-video-dry-run-${{ github.run_id }}
