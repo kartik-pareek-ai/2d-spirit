@@ -45,6 +45,7 @@ Guidance for coding agents working in `kartik-pareek-ai/video-to-anime`.
 - **Window rules.** Inputs `<= 55 s` are used whole (capped at 55 s); longer
   inputs get one window of `VTA_WINDOW_SECONDS` (default 52 s, must be within
   50-55 s, hard-capped below 60 s). Window selection uses audio loudness only.
+  Dry-run review previews default to 10 s; `preview_seconds` overrides it.
 - **Audio is original.** No text-to-speech, no voice replacement. The final mux
   cuts the original audio window and re-encodes to AAC (`aresample` is not used).
 - **Output contract.** 1080x1920, H.264 High yuv420p, AAC 48 kHz stereo,
