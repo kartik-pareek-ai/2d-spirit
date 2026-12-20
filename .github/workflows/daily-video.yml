@@ -25,6 +25,10 @@ on:
         description: "Previous-frame blend 0-0.6; empty = repo variable VTA_SMOOTHING (or 0.25)"
         type: string
         default: ""
+      preview_seconds:
+        description: "Review preview length in positive seconds; empty = 10 when dry_run=true, else normal window. Also forces dry-run."
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -91,9 +95,12 @@ jobs:
         env:
           # DRY_RUN=1 forces dry-run. Unset/0 still dry-runs any platform whose
           # secrets are missing, and leaves state unchanged if no platform has keys.
-          DRY_RUN: ${{ github.event.inputs.dry_run == 'true' && '1' || '0' }}
+          DRY_RUN: ${{ (github.event.inputs.dry_run == 'true' || github.event.inputs.preview_seconds != '') && '1' || '0' }}
           VTA_STYLE: ${{ github.event.inputs.style != '' && github.event.inputs.style != 'default' && github.event.inputs.style || vars.VTA_STYLE || 'hayao' }}
           VTA_SMOOTHING: ${{ github.event.inputs.smoothing != '' && github.event.inputs.smoothing || vars.VTA_SMOOTHING || '0.25' }}
+          VTA_WINDOW_SECONDS: ${{ github.event.inputs.preview_seconds || (github.event.inputs.dry_run == 'true' && '10' || vars.VTA_WINDOW_SECONDS || '52') }}
+          VTA_WINDOW_MIN_SECONDS: ${{ github.event.inputs.preview_seconds || (github.event.inputs.dry_run == 'true' && '10' || vars.VTA_WINDOW_MIN_SECONDS || '50') }}
+          VTA_WINDOW_MAX_SECONDS: ${{ github.event.inputs.preview_seconds || (github.event.inputs.dry_run == 'true' && '10' || vars.VTA_WINDOW_MAX_SECONDS || '55') }}
           YOUTUBE_PRIVACY_STATUS: ${{ vars.YOUTUBE_PRIVACY_STATUS || 'public' }}
           YTDLP_PLAYER_CLIENTS: ${{ vars.YTDLP_PLAYER_CLIENTS }}
           COBALT_API_URL: ${{ vars.COBALT_API_URL }}
