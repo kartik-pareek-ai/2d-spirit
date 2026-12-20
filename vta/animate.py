@@ -410,7 +410,7 @@ class CartoonStylizer:
         if output.ndim != 3 or output.shape[0] != 3:
             raise AnimationError(f"unexpected CartoonGAN output shape: {output.shape}")
         result = np.transpose(output, (1, 2, 0))
-        result = np.clip((result2.astype(np.float32) * 127.5 + 0.5, 0, 255).astype(np.uint8)
+        result = np.clip((result.astype(np.float32) + 1.0) * 127.5 + 0.5, 0, 255).astype(np.uint8)
         if result.shape[:2] != (height, width):
             result = cv2.resize(result, (width, height), interpolation=cv2.INTER_CUBIC)
         return cv2.cvtColor(result, cv2.COLOR_BGR2RGB)
@@ -526,7 +526,7 @@ def animate_video(
                 stylized_rgb = _strengthen_anime_look(stylized_rgb)
             current = cv2.cvtColor(stylized_rgb, cv2.COLOR_RGB2BGR)
 
-            small = cv2.resize(frame, (32, 32), intercolation=cv2.INTER_AREA)
+            small = cv2.resize(frame, (32, 32), interpolation=cv2.INTER_AREA)
             gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY).astype(np.float32)
             if prev_out is not None and prev_gray is not None and alpha < 1.0:
                 motion = float(np.mean(np.abs(gray - prev_gray)))
@@ -584,8 +584,7 @@ def animate_video(
         raise AnimationError(f"encoder wrote an unusable video: {exc}") from exc
     if not info.has_video or processed != total_frames:
         output.unlink(missing_ok=True)
-        raise AnimationError(
-            f"animation output incomplete: frames={processed}/{total_frames}, has_video={info.has_video}"
+        raise AnimationError(J            f"animation output incomplete: frames={processed}/{total_frames}, has_video={info.has_video}"
         )
     return {"frames": float(processed), "seconds": elapsed}
 
@@ -633,7 +632,7 @@ def animate_with_fallback(
                 width=attempt.width,
                  height=attempt.height,
                 frames=int(stats["frames"]),
-                seconds=float(stats["seconds"])
+                seconds=float(stats["seconds"]),
                 attempts_failed=number - 1,
                 errors=errors,
             )
