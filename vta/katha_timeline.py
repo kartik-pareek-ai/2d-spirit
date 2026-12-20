@@ -65,6 +65,9 @@ CAMERA_PRESETS: List[Dict[str, Any]] = [
     {"focus": (480, 1180), "z0": 1.20, "z1": 1.28},
     {"focus": (610, 1150), "z0": 1.26, "z1": 1.36},
     {"focus": (540, 1160), "z0": 1.12, "z1": 1.20},
+    {"focus": (600, 1180), "z0": 1.32, "z1": 1.42},
+    {"focus": (500, 1140), "z0": 1.04, "z1": 1.12},
+    {"focus": (560, 1160), "z0": 1.16, "z1": 1.24},
 ]
 
 POSE_PRESETS: List[Dict[str, Any]] = [
@@ -238,18 +241,36 @@ def build_shot_list(clauses: List[Clause], duration: float) -> List[Shot]:
         clauses = scale_default_clauses(duration if duration > 0 else 10.0)
     shots: List[Shot] = []
     n = len(clauses)
+    # Empathy/thought-bubble shot: the clause that talks about hurting others,
+    # else the middle shot. Open-hand shot: the final clause.
+    empathy_idx = -1
+    for i, cl in enumerate(clauses):
+        if "बुरी" in cl.text or "खुद" in cl.text:
+            empathy_idx = i
+            break
+    if empathy_idx < 0 and n > 2:
+        empathy_idx = min(2, n - 2)
+    open_idx = n - 1
     for idx, cl in enumerate(clauses):
-        preset_i = min(idx, len(CAMERA_PRESETS) - 1)
+        if n <= len(CAMERA_PRESETS):
+            preset_i = min(idx, len(CAMERA_PRESETS) - 1)
+        else:
+            preset_i = idx % len(CAMERA_PRESETS)
         cam = CAMERA_PRESETS[preset_i]
-        pose = POSE_PRESETS[preset_i] if preset_i < len(POSE_PRESETS) else POSE_PRESETS[-1]
+        pose_i = preset_i if preset_i < len(POSE_PRESETS) else len(POSE_PRESETS) - 1
+        if idx == empathy_idx:
+            pose_i = 2
+        elif idx == open_idx:
+            pose_i = 3
+        pose = POSE_PRESETS[pose_i]
         trans_in = TRANSITIONS[idx % len(TRANSITIONS)] if idx > 0 else "cut"
         trans_out = "cut"
         if idx == n - 1:
             trans_out = "fade"
         effects = list(EFFECTS_BASE)
-        if idx == 2:
+        if idx == empathy_idx:
             effects = list(EFFECTS_SHOT2)
-        if idx == 3:
+        if idx == open_idx:
             effects = list(EFFECTS_SHOT3)
         shot = Shot(
             id=f"shot_{idx + 1:02d}",
@@ -342,30 +363,58 @@ def build_plan(duration: float = 10.0, audio_path: Optional[str] = None,
                ffmpeg_bin: str = "ffmpeg",
                transcript: Optional[List[Tuple[float, float, str]]] = None) -> Dict[str, Any]:
     """High-level: clauses -> shots -> validated plan dict."""
-    if audio_path:
+    shot_clauses: List[Clause]
+    subtitle_cues: List[Clause]
+    if transcript:
+        shot_clauses = clauses_from_transcript(transcript)
+        subtitle_cues = list(shot_clauses)
+    elif audio_path:
         try:
-            clauses = split_clauses_from_audio(audio_path, duration_hint=duration,
-                                             ffmpeg_bin=ffmpeg_bin,
-                                             transcript=transcript)
-            # Fill missing text from the default katha transcript when timing aligns.
-            if all(not c.text for c in clauses) and len(clauses) == len(DEFAULT_CLAUSES_10S):
-                for i, c in enumerate(clauses):
-                    clauses[i] = Clause(c.index, c.start, c.end, DEFAULT_CLAUSES_10S[i].text)
+            shot_clauses = split_clauses_from_audio(
+                audio_path, duration_hint=duration, ffmpeg_bin=ffmpeg_bin,
+                silence_threshold_db=-28.0, min_silence=0.15)
         except Exception:
-            clauses = scale_default_clauses(duration)
+            shot_clauses = scale_default_clauses(duration if duration > 0 else 10.0)
+        # Subtitle cues: prefer scaled default katha text, assigned by nearest cue.
+        base_cues = scale_default_clauses(duration if duration > 0 else 10.0)
+        # If durations align with 10s default, keep original text.
+        if abs(duration - 10.0) < 1e-9:
+            base_cues = list(DEFAULT_CLAUSES_10S)
+        # assign text to shot clauses by midpoint
+        assigned: List[Clause] = []
+        for c in shot_clauses:
+            mid = (c.start + c.end) / 2.0
+            text = ""
+            for bc in base_cues:
+                if bc.start <= mid < bc.end or (mid >= base_cues[-1].start and bc is base_cues[-1]):
+                    text = bc.text
+                    break
+            if not text and base_cues:
+                # nearest
+                nearest = min(base_cues, key=lambda b: abs(((b.start+b.end)/2.0) - mid))
+                text = nearest.text
+            assigned.append(Clause(c.index, c.start, c.end, text))
+        shot_clauses = assigned if assigned else shot_clauses
+        subtitle_cues = shot_clauses
     else:
-        if transcript:
-            clauses = clauses_from_transcript(transcript)
+        if abs(duration - 10.0) < 1e-9:
+            shot_clauses = list(DEFAULT_CLAUSES_10S)
         else:
-            clauses = scale_default_clauses(duration) if abs(duration - 10.0) > 1e-9 else list(DEFAULT_CLAUSES_10S)
-        if duration <= 0:
-            clauses = list(DEFAULT_CLAUSES_10S)
-    shots = build_shot_list(clauses, duration)
+            shot_clauses = scale_default_clauses(duration if duration > 0 else 10.0)
+        subtitle_cues = list(shot_clauses)
+    if not shot_clauses:
+        shot_clauses = scale_default_clauses(duration if duration > 0 else 10.0)
+        subtitle_cues = list(shot_clauses)
+    if duration <= 0:
+        shot_clauses = list(DEFAULT_CLAUSES_10S)
+        subtitle_cues = list(shot_clauses)
+    shots = build_shot_list(shot_clauses, duration)
     errors = validate_shot_list(shots, duration)
     return {
         "duration": duration,
         "fps": 30,
-        "clauses": [c.__dict__ for c in clauses],
+        "clauses": [c.__dict__ for c in shot_clauses],
+        "subtitles": [c.__dict__ for c in subtitle_cues],
         "shots": shots,
         "errors": errors,
     }
