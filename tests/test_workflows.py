@@ -21,7 +21,7 @@ def test_daily_workflow_has_schedule_dispatch_and_permissions():
     assert "source:" in DAILY and "dry_run:" in DAILY
     assert "options: [auto, queue, stock, sample]" in DAILY
     assert "style:" in DAILY and "smoothing:" in DAILY
-    assert "options: [default, hayao, shinkai, jp_face]" in DAILY
+    assert "options: [default, hayao, shinkai, jp_face, cartoon]" in DAILY
     assert "python -m vta.pipeline" in DAILY
     assert "--github-output" in DAILY
 
