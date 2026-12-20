@@ -25,7 +25,7 @@ import os
 import shutil
 import tempfile
 from dataclasses import dataclass, replace
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Mapping
 from urllib.parse import urlsplit
@@ -86,6 +86,10 @@ class PipelineError(RuntimeError):
         self.state_dirty = state_dirty
 
 
+class DailyGuardSkip(Exception):
+    """Raised when today's IST date already has a real upload."""
+
+
 class UploadFailedError(PipelineError):
     def __init__(
         self,
@@ -143,6 +147,63 @@ class RunResult:
 
 def _utc_now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def _ist_day_from_timestamp(raw: Any) -> date | None:
+    """Convert an upload-log timestamp to its IST calendar date."""
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    text = raw.strip()
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(IST).date()
+
+
+def _record_has_real_upload(record: Mapping[str, Any]) -> bool:
+    """True when an upload-log record contains at least one real upload."""
+    if record.get("effective_dry_run") is True:
+        return False
+    uploads = record.get("uploads")
+    if not isinstance(uploads, list):
+        return False
+    return any(
+        isinstance(item, Mapping) and item.get("status") == "uploaded"
+        for item in uploads
+    )
+
+
+def has_real_upload_on_ist_date(log_file: Path, target_day: date) -> bool:
+    """Check upload_log.jsonl for a real upload on the given IST date."""
+    path = Path(log_file)
+    if not path.is_file():
+        return False
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return False
+    for line in lines:
+        if not line.strip():
+            continue
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(record, dict):
+            continue
+        if _ist_day_from_timestamp(record.get("timestamp")) != target_day:
+            continue
+        if _record_has_real_upload(record):
+            return True
+    return False
 
 
 def _local_source(path: Path, *, label: str, key_prefix: str = "local") -> SourceItem:
@@ -473,6 +534,15 @@ def run_pipeline(
     """
     source_env: Mapping[str, str] = os.environ if env is None else env
     run_day = day or datetime.now(timezone.utc).date()
+    if not settings.dry_run and has_any_upload_credentials(source_env):
+        today_ist = datetime.now(IST).date()
+        if has_real_upload_on_ist_date(settings.upload_log_file, today_ist):
+            message = (
+                f"Real upload already recorded for IST date {today_ist.isoformat()}; "
+                "skipping run"
+            )
+            log.info("[DAILY_GUARD] %s", message)
+            raise DailyGuardSkip(message)
     require_media_tools(settings)
     settings.build_dir.mkdir(parents=True, exist_ok=True)
     settings.dist_dir.mkdir(parents=True, exist_ok=True)
@@ -607,12 +677,23 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         result = run_pipeline(settings, source_mode=args.source, input_path=args.input)
+    except DailyGuardSkip as exc:
+        log.info("PIPELINE SKIPPED: %s", exc)
+        _write_github_output(
+            args.github_output,
+            {"dry_run": "1", "state_dirty": "0", "skipped": "1"},
+        )
+        return 0
     except Exception as exc:
         state_dirty = bool(getattr(exc, "state_dirty", False))
         log.error("PIPELINE FAILED: %s", exc)
         _write_github_output(
             args.github_output,
-            {"dry_run": "1", "state_dirty": "1" if state_dirty else "0"},
+            {
+                "dry_run": "1",
+                "state_dirty": "1" if state_dirty else "0",
+                "skipped": "0",
+            },
         )
         return 1
 
@@ -633,6 +714,7 @@ def main(argv: list[str] | None = None) -> int:
         {
             "dry_run": "1" if result.effective_dry_run else "0",
             "state_dirty": "1" if result.state_dirty else "0",
+            "skipped": "0",
             "video_path": str(result.final_path),
         },
     )

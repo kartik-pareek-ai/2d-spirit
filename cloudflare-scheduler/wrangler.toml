@@ -1,0 +1,14 @@
+name = "moksh-daily-dispatch"
+main = "src/index.mjs"
+compatibility_date = "2026-12-15"
+workers_dev = false
+
+[triggers]
+# 02:00 IST = 20:30 UTC. Checks every 5 minutes from 20:00 to 22:55 UTC.
+crons = ["*/5 20-22 * * *"]
+
+[vars]
+GITHUB_OWNER = "kartik-pareek-ai"
+GITHUB_REPO = "video-to-anime"
+GITHUB_WORKFLOW = "daily-video.yml"
+GITHUB_REF = "main"

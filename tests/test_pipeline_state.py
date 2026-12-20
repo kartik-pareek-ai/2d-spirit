@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -10,10 +10,12 @@ import pytest
 from vta import pipeline
 from vta.acquire import AcquisitionError, SourceItem, queue_seen_key
 from vta.pipeline import (
+    DailyGuardSkip,
     PipelineError,
     RunResult,
     UploadFailedError,
     _make_record,
+    has_real_upload_on_ist_date,
     run_pipeline,
 )
 from vta.upload import UploadResult
@@ -328,6 +330,104 @@ def test_stock_all_candidates_failing_raises_and_keeps_state_clean(settings, mon
     assert excinfo.value.state_dirty is False
     assert not settings.seen_file.exists()
     assert not settings.upload_log_file.exists()
+
+
+def _write_upload_log(path: Path, *records: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        "".join(json.dumps(record) + "\n" for record in records),
+        encoding="utf-8",
+    )
+
+
+def test_daily_guard_uses_ist_date_and_real_uploads_only(tmp_path: Path):
+    log = tmp_path / "upload_log.jsonl"
+    _write_upload_log(
+        log,
+        {
+            "timestamp": "2026-12-20T20:35:00+00:00",
+            "status": "ok",
+            "effective_dry_run": False,
+            "uploads": [{"status": "uploaded"}],
+        },
+    )
+    assert has_real_upload_on_ist_date(log, date(2026, 12, 21)) is True
+    assert has_real_upload_on_ist_date(log, date(2026, 12, 20)) is False
+
+    _write_upload_log(
+        log,
+        {
+            "timestamp": "2026-12-20T20:35:00+00:00",
+            "status": "ok",
+            "effective_dry_run": True,
+            "uploads": [{"status": "dry_run"}],
+        },
+        {
+            "timestamp": "2026-12-20T20:45:00+00:00",
+            "status": "failed",
+            "effective_dry_run": False,
+            "uploads": [{"status": "failed"}],
+        },
+    )
+    assert has_real_upload_on_ist_date(log, date(2026, 12, 21)) is False
+
+
+def test_daily_guard_skips_real_run_when_today_ist_upload_exists(settings, monkeypatch):
+    real = replace(settings, dry_run=False)
+    _write_queue(settings, URL_A)
+    now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    _write_upload_log(
+        settings.upload_log_file,
+        {
+            "timestamp": now,
+            "status": "ok",
+            "effective_dry_run": False,
+            "uploads": [{"status": "uploaded"}],
+        },
+    )
+
+    def should_not_run(*args, **kwargs):
+        raise AssertionError("pipeline must skip before processing")
+
+    monkeypatch.setattr(pipeline, "_process_candidate", should_not_run)
+    with pytest.raises(DailyGuardSkip, match="already recorded"):
+        run_pipeline(real, source_mode="auto", day=DAY, env=YT_ENV)
+    assert URL_A in settings.queue_file.read_text(encoding="utf-8")
+
+
+def test_daily_guard_does_not_block_dry_run(settings, monkeypatch):
+    _write_queue(settings, URL_A)
+    now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    _write_upload_log(
+        settings.upload_log_file,
+        {
+            "timestamp": now,
+            "status": "ok",
+            "effective_dry_run": False,
+            "uploads": [{"status": "uploaded"}],
+        },
+    )
+    monkeypatch.setattr(pipeline, "_process_candidate", _fake_process_dry)
+    result = run_pipeline(settings, source_mode="auto", day=DAY, env=YT_ENV)
+    assert result.effective_dry_run is True
+
+
+def test_cli_reports_skipped_on_daily_guard(tmp_path: Path, monkeypatch):
+    output = tmp_path / "github-output.txt"
+
+    def skip(*args, **kwargs):
+        raise DailyGuardSkip("already uploaded")
+
+    monkeypatch.setattr(pipeline, "run_pipeline", skip)
+    code = pipeline.main(["--source", "auto", "--github-output", str(output)])
+    assert code == 0
+    values = dict(
+        line.split("=", 1)
+        for line in output.read_text(encoding="utf-8").splitlines()
+    )
+    assert values["skipped"] == "1"
+    assert values["dry_run"] == "1"
+    assert values["state_dirty"] == "0"
 
 
 def test_real_workdir_is_removed_when_acquisition_fails(settings, monkeypatch):

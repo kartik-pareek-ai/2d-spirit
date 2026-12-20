@@ -9,7 +9,7 @@ No local PC is needed. This repository is standalone and does not share code,
 secrets or workflows with `faceless-channel` or `webmango`.
 
 - Repo: <https://github.com/kartik-pareek-ai/video-to-anime>
-- Daily schedule: **18:00 IST** (`30 12 * * *` UTC)
+- Daily schedule: **02:00 IST** (`30 20 * * *` UTC)
 - Manual run: **Actions → Daily Video → Run workflow**
 
 ## Output contract
@@ -80,6 +80,7 @@ once, then skips the source and tries the next stock candidate.
 | `tests/` | Unit tests + real sample E2E test |
 | `.github/workflows/ci.yml` | Unit tests + sample E2E on PR/push |
 | `.github/workflows/daily-video.yml` | Daily cron + `workflow_dispatch` |
+| `cloudflare-scheduler/` | Cloudflare Worker fallback dispatch (optional) |
 
 ## Setup
 
@@ -124,7 +125,8 @@ Add these in **Settings → Secrets and variables → Actions → Variables**:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `VTA_STYLE` | `hayao` | `hayao`, `shinkai`, `jp_face`, gcartooon `, or `auto` (daily rotation across anime styles) |
+| `VTA_STYLE` | `hayao` | `hayao`, `shinkai`, `jp_face`, `cartoon`, or `auto` (daily rotation across anime styles) |
+| `VTA_APPROVED` | `false` | First-video approval gate. Jab tak `true` na ho, workflow automatic runs force dry-run karta hai (10 s preview). Pehla video approve hone ke baad `true` set karo |
 | `YOUTUBE_PRIVACY_STATUS` | `public` | `public`, `unlisted`, or `private` |
 | `YTDLP_PLAYER_CLIENTS` | empty | Passed as `youtube:player-client=...`, e.g. `mweb,tv,web_safari` (POT troubleshooting) |
 | `COBALT_API_URL` | `https://api.cobalt.tools/` | Base URL of a cobalt-compatible API |
@@ -248,6 +250,48 @@ the next backup link is tried if that one fails. Every source is recorded in
      `COBALT_API_KEY`.
   4. A queue link that ends in `.mp4`/`.mov`/ .webm` can be fetched directly as
      the last fallback.
+
+## First-video approval gate
+
+Pehla video Kartik ko dikhane se pehle `Daily Video` workflow disabled rehta hai.
+Repository variable `VTA_APPROVED` default `false` hai. Jab tak ye `true` nahi hota,
+workflow automatic run me `DRY_RUN=1` force karta hai aur 10 second ka preview
+banata hai; YouTube/Instagram par real upload nahi hota. Pehla video approve
+hone ke baad:
+
+1. **Settings → Secrets and variables → Actions → Variables** me
+   `VTA_APPROVED=true` set karo.
+2. **Actions → Daily Video → Enable workflow** karo.
+
+Jab tak pehla video approve nahi hua, workflow enable mat karo aur
+`VTA_APPROVED` ko `true` mat karo.
+
+## Daily one-upload guard
+
+Real run shuru hone se pehle pipeline `state/upload_log.jsonl` me aaj ki IST date
+ka koi real upload check karta hai. Agar mil jata hai to run exit 0 ke saath
+skip hota hai, log me `[DAILY_GUARD]` aata hai aur workflow output me
+`skipped=1` hota hai. Ye guard backup cron ya Cloudflare fallback se hone wale
+duplicate uploads ko rokte hain. Dry-run previews guard se block nahi hote.
+
+## Cloudflare Worker fallback
+
+GitHub Actions cron primary trigger hai (20:30 UTC = 02:00 IST). Agar us din ka
+run missing ya failed rahe, to `cloudflare-scheduler/` ka Worker
+(`moksh-daily-dispatch`) 20:35–22:55 UTC (02:05–04:25 IST) ke beech har 5 minute
+check karta hai aur `daily-video.yml` ko dispatch karta hai. 3 failed runs ke
+baad retry band ho jata hai.
+
+Deploy steps `cloudflare-scheduler/README.md` me hain. Chahiye:
+
+1. Kartik ka Cloudflare login (`npx wrangler login`).
+2. GitHub fine-grained PAT jisme sirf `kartik-pareek-ai/video-to-anime` selected
+   ho aur **Actions: Read and write** permission ho.
+3. `cd cloudflare-scheduler && npx wrangler deploy`
+4. `npx wrangler secret put GITHUB_TOKEN` (PAT hidden prompt me paste karo).
+5. `npx wrangler triggers list` se cron `*/5 20-22 * * *` confirm karo.
+
+Token kabhi chat me paste mat karo aur repo me commit mat karo.
 
 ## Dry-run mode
 
@@ -408,6 +452,8 @@ checks that state and worker directories are untouched/removed.
 | Queue line error | Each non-comment line must be one `http(s)` URL with no spaces |
 | Anime attempt fails / job timeout | Model checksum mismatch: workflow re-downloads. Slow runner: lower `VTA_FPS` to 24, keep `VTA_ANIMATION_ATTEMPTS=3`, or choose a lighter style (`VTA_STYLE=hayao`) |
 | Job succeeded in dry-run but no artifact | Artifacts are uploaded only when **no** real upload happened; check the run logs for `dry_run=0` |
+| Scheduled/dispatch run skipped with `[DAILY_GUARD]` | Aaj ki IST date me real upload already ho chuka hai; ye expected hai, duplicate nahi hoga |
+| Scheduled run sirf 10 s preview bana raha hai | `VTA_APPROVED=true` set karo, pehla video approve hone ke baad |
 
 ## License
 
