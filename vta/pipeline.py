@@ -56,6 +56,7 @@ from .media import (
 from .queue import LinkQueue, QueueError
 from .seen import SeenStore
 from .stock import StockError, stock_candidates
+from . import instagram as instagram_mod
 from .upload import (
     UploadMetadata,
     UploadOutcome,
@@ -67,7 +68,16 @@ from .upload import (
 
 log = logging.getLogger("vta.pipeline")
 
-SUPPORTED_SOURCES = ("auto", "queue", "stock", "local", "sample")
+SUPPORTED_SOURCES = (
+    "auto",
+    "queue",
+    "stock",
+    "local",
+    "sample",
+    "profile",
+    "instagram",
+    "backup",
+)
 
 
 class PipelineError(RuntimeError):
@@ -161,7 +171,7 @@ def _state_mode(settings: Settings, source: SourceItem, env: Mapping[str, str]) 
     """True when this run should persist queue/seen/upload-log changes."""
     return (
         not settings.dry_run
-        and source.kind in ("queue", "stock")
+        and source.kind in ("queue", "stock", "profile", "instagram", "backup")
         and has_any_upload_credentials(env)
     )
 
@@ -212,6 +222,33 @@ def resolve_candidates(
                 "queue is empty; add one http(s) link per line to queue/links.txt or use --source auto"
             )
 
+    # Instagram profile/backup mode (manual queue is already handled above).
+    if source_mode in ("auto", "profile", "instagram", "backup"):
+        profiles = []
+        backups = []
+        if source_mode != "backup":
+            profiles = instagram_mod.load_profile_links(settings.profile_links_file)
+        if source_mode in ("auto", "backup"):
+            backups = instagram_mod.load_backup_links(settings.backup_links_file)
+        try:
+            items = instagram_mod.instagram_candidates(
+                seen.keys,
+                profiles=profiles,
+                backup_links=backups,
+                env=env,
+                max_candidates=max(
+                    1, settings.profile_attempts, settings.stock_attempts
+                ),
+            )
+        except Exception as exc:
+            raise PipelineError(str(exc)) from exc
+        if items:
+            return items, "profile" if source_mode != "backup" else "backup"
+        if source_mode in ("profile", "instagram", "backup"):
+            raise PipelineError(
+                "no unseen Instagram profile or backup sources available"
+            )
+
     # Stock auto mode (explicit "stock", or queue empty in "auto").
     try:
         candidates = stock_candidates(
@@ -233,9 +270,10 @@ def _consume_source(
     if source.kind == "queue":
         removed = LinkQueue(settings.queue_file).remove_first(expected=source.url)
         log.info("[CLEANUP] Removed processed queue link: %s", removed)
-    if seen.add(source.key):
-        seen.save()
-        log.info("[STATE] Added %s to seen.json", source.key)
+    if source.kind in ("queue", "stock", "profile", "instagram", "backup"):
+        if seen.add(source.key):
+            seen.save()
+            log.info("[STATE] Added %s to seen.json", source.key)
 
 
 def append_upload_log(path: Path, record: dict[str, Any]) -> None:
@@ -370,6 +408,9 @@ def _process_candidate(
         metadata = build_metadata(candidate, STYLES[animation.style].display_name, acquired.duration)
         outcome = upload_all(final_path, metadata, settings, env=env)
         effective_dry_run = not outcome.any_uploaded
+        if not effective_dry_run:
+            # Real upload consumed the output; remove the built video and temp files.
+            final_path.unlink(missing_ok=True)
         record = _make_record(
             source=candidate,
             mode=mode,
@@ -514,7 +555,7 @@ def effective_state_reason(
     return (
         settings.dry_run
         or not has_any_upload_credentials(env)
-        or candidate.kind not in ("queue", "stock")
+        or candidate.kind not in ("queue", "stock", "profile", "instagram", "backup")
     )
 
 
