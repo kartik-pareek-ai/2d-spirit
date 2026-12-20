@@ -1,0 +1,280 @@
+"""Automatic Instagram reel sourcing for Moksh Mode.
+
+This module lists reels from public Instagram profiles using yt-dlp and cookies,
+then picks unseen candidates. It does not touch style/model/upload logic.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import random
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any, Iterable, Mapping
+
+from .acquire import SourceItem, _ytdlp_common, queue_seen_key
+
+log = logging.getLogger("vta.instagram")
+
+KATHA_KEYWORDS = (
+    "katha",
+    "pravachan",
+    "maharaj",
+    "bhajan",
+    "satsang",
+    "upadesh",
+    "geeta",
+    "gita",
+    "ramayan",
+    "bhagwat",
+)
+
+MAX_REEL_SECONDS = 60.0
+
+
+def load_profile_links(path: str | Path | None) -> list[str]:
+    """Read profile URLs from a text file, ignoring blanks/comments."""
+    if not path:
+        return []
+    file_path = Path(path)
+    if not file_path.exists():
+        return []
+    result: list[str] = []
+    for raw in file_path.read_text(encoding="utf-8").splitlines():
+        value = raw.strip()
+        if not value or value.startswith("#"):
+            continue
+        result.append(value)
+    return result
+
+
+def load_backup_links(path: str | Path | None) -> list[str]:
+    """Read backup reel URLs from a text file, ignoring blanks/comments."""
+    if not path:
+        return []
+    file_path = Path(path)
+    if not file_path.exists():
+        return []
+    result: list[str] = []
+    for raw in file_path.read_text(encoding="utf-8").splitlines():
+        value = raw.strip()
+        if not value or value.startswith("#"):
+            continue
+        result.append(value)
+    return result
+
+
+def instagram_seen_key(url: str, title: str = "") -> str:
+    """Stable id from a reel URL (and optional title)."""
+    import hashlib
+
+    base = (url or "").strip() or (title or "").strip()
+    digest = hashlib.sha256(base.encode("utf-8")).hexdigest()[:16]
+    return f"ig:{digest}"
+
+
+# Aliases for callers that use other names.
+profile_seen_key = instagram_seen_key
+instagram_reel_seen_key = instagram_seen_key
+stable_source_id = instagram_seen_key
+
+
+def katha_score(text: str | None) -> int:
+    """Higher score means the text looks like a narrated katha."""
+    value = (text or "").lower()
+    return sum(value.count(keyword) for keyword in KATHA_KEYWORDS)
+
+
+def _duration(value: Any) -> float:
+    try:
+        result = float(value)
+    except (TypeError, ValueError):
+        return 0.0
+    return result if result > 0 else 0.0
+
+
+def list_profile_reels(
+    profile_url: str,
+    *,
+    env: Mapping[str, str] | None = None,
+    limit: int = 50,
+    timeout: int | None = None,
+    workdir: str | Path | None = None,
+) -> list[SourceItem]:
+    """List reels from one Instagram profile using yt-dlp and cookies.
+
+    Returns an empty list when cookies are missing or yt-dlp fails. This lets
+    the pipeline fall back to backup links instead of failing the whole run.
+    """
+    source_env = os.environ if env is None else env
+    timeout = timeout or int(str(source_env.get("YTDLP_TIMEOUT", "1800") or "1800"))
+    own_workdir = workdir is None
+    if workdir is None:
+        workdir = Path(tempfile.mkdtemp(prefix="vta-ig-profile-"))
+    else:
+        workdir = Path(workdir)
+        workdir.mkdir(parents=True, exist_ok=True)
+
+    try:
+        common = _ytdlp_common(workdir, source_env)
+        args = common + [
+            "--flat-playlist",
+            "--dump-json",
+            "--playlist-end",
+            str(max(1, int(limit))),
+            "--skip-download",
+            str(profile_url),
+        ]
+        cmd = [sys.executable, "-m", "yt_dlp", *args]
+        completed = subprocess.run(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=timeout,
+            check=False,
+        )
+        if completed.returncode != 0:
+            stderr = completed.stderr.decode("utf-8", errors="replace").strip()
+            log.warning(
+                "Could not list Instagram profile %s: %s",
+                profile_url,
+                (stderr or "yt-dlp failed")[-300:],
+            )
+            return []
+
+        reels: list[SourceItem] = []
+        for raw_line in completed.stdout.decode("utf-8", errors="replace").splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            try:
+                entry = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(entry, dict):
+                continue
+
+            url = (
+                str(entry.get("url") or "").strip()
+                or str(entry.get("webpage_url") or "").strip()
+                or str(entry.get("original_url") or "").strip()
+            )
+            if not url and entry.get("id"):
+                url = f"https://www.instagram.com/reel/{entry['id']}/"
+            if not url:
+                continue
+
+            title = str(
+                entry.get("title")
+                or entry.get("fulltitle")
+                or entry.get("description")
+                or ""
+            ).strip()
+            duration = _duration(entry.get("duration"))
+            reel_id = str(entry.get("id") or "").strip()
+            reels.append(
+                SourceItem(
+                    key=instagram_seen_key(url, title),
+                    kind="profile",
+                    url=url,
+                    page_url=url,
+                    download_url=url,
+                    credit=f"Instagram profile: {profile_url}",
+                    query="instagram profile",
+                    source_id=reel_id or url,
+                    label=title or profile_url,
+                    duration_hint=duration,
+                )
+            )
+        return reels
+    except Exception as exc:  # never let profile listing kill the run
+        log.warning("Instagram profile listing crashed for %s: %s", profile_url, exc)
+        return []
+    finally:
+        if own_workdir:
+            shutil.rmtree(workdir, ignore_errors=True)
+
+
+def instagram_candidates(
+    seen_keys: Iterable[str],
+    *,
+    profiles: Iterable[str] | None = None,
+    backup_links: Iterable[str] | None = None,
+    env: Mapping[str, str] | None = None,
+    max_candidates: int = 50,
+    rng: random.Random | None = None,
+    profile_limit: int = 50,
+) -> list[SourceItem]:
+    """Build unseen Instagram candidates: one random profile first, then backups."""
+    rng = rng if rng is not None else random
+    seen = {str(key) for key in (seen_keys or [])}
+    used: set[str] = set(seen)
+    candidates: list[SourceItem] = []
+    profile_list = [str(item).strip() for item in (profiles or []) if str(item).strip()]
+    rng.shuffle(profile_list)
+
+    for profile in profile_list:
+        try:
+            reels = list_profile_reels(profile, env=env, limit=profile_limit)
+        except Exception as exc:
+            log.warning("Could not read profile %s: %s", profile, exc)
+            reels = []
+
+        fresh = [
+            reel
+            for reel in reels
+            if reel.key not in used
+            and (reel.duration_hint <= 0 or reel.duration_hint <= MAX_REEL_SECONDS)
+        ]
+        if not fresh:
+            continue
+        fresh.sort(key=lambda item: katha_score(item.label), reverse=True)
+
+        for reel in fresh:
+            if reel.key in used:
+                continue
+            used.add(reel.key)
+            candidates.append(reel)
+            if len(candidates) >= max_candidates:
+                break
+        # Use one randomly chosen profile per run; backups are the fallback.
+        break
+
+    for link in backup_links or []:
+        url = str(link).strip()
+        if not url:
+            continue
+        key = queue_seen_key(url)
+        if key in used:
+            continue
+        used.add(key)
+        candidates.append(
+            SourceItem(
+                key=key,
+                kind="backup",
+                url=url,
+                page_url=url,
+                download_url=url,
+                credit="Instagram backup link",
+                query="instagram backup",
+                source_id=url,
+                label=url,
+                duration_hint=0.0,
+            )
+        )
+        if len(candidates) >= max_candidates:
+            break
+
+    return candidates[: max(1, int(max_candidates))]
+
+
+# Compatibility aliases for tests or callers using other names.
+profile_candidates = instagram_candidates
+instagram_profile_candidates = instagram_candidates
+fetch_profile_reels = list_profile_reels
+list_instagram_reels = list_profile_reels
