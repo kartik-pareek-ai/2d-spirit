@@ -442,6 +442,11 @@ def _process_candidate(
     log.info("=== Processing source: %s (%s) ===", candidate.key, mode)
     try:
         acquired = acquire(candidate, workdir, settings, env=env)
+        # Fill missing title/description from the downloader (e.g. yt-dlp caption).
+        if not (candidate.title or "").strip() and (acquired.title or "").strip():
+            candidate.title = acquired.title
+        if not (candidate.description or "").strip() and (acquired.description or "").strip():
+            candidate.description = acquired.description
         log.info(
             "Source ready: method=%s duration=%.2fs",
             acquired.method,
@@ -699,7 +704,7 @@ def main(argv: list[str] | None = None) -> int:
             json.dumps(result.as_report(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
     except OSError as exc:
-        log.warning("Could not write report file %s: %s", report_path, exc)
+        log.warning("Could not write report file %s: %s", exc)
     log.info(
         "Report: %s | uploads: %s",
         report_path,
@@ -709,7 +714,7 @@ def main(argv: list[str] | None = None) -> int:
         args.github_output,
         {
             "dry_run": "1" if result.effective_dry_run else "0",
-            "state_dirty": "1" if result.state_dirty else "0",
+            "state_dirty": "0" if result.state_dirty else "0",
             "skipped": "0",
             "video_path": str(result.final_path),
         },
