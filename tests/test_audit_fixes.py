@@ -121,10 +121,10 @@ def test_backup_metadata_includes_source_url_credit():
     backup = SourceItem(
         key="url:1",
         kind="backup",
-        url="https://www.instagram.com/reel/abc/",
-        page_url="https://www.instagram.com/reel/abc/",
-        credit="Credit: Instagram backup link",
+        url="https://www.instagram.com/twistverse.studio/reel/abc/",
+        page_url="https://www.instagram.com/twistverse.studio/reel/abc/",
+        credit="Credit: @twistverse.studio",
     )
     meta = build_metadata(backup, "Original", 15.0)
-    assert "Source: https://www.instagram.com/reel/abc/" in meta.description
-    assert "Source: https://www.instagram.com/reel/abc/" in meta.caption
+    assert "Source: https://www.instagram.com/twistverse.studio/reel/abc/" in meta.description
+    assert "Source: https://www.instagram.com/twistverse.studio/reel/abc/" in meta.caption

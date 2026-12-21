@@ -9,6 +9,7 @@ Remote order for queue links:
 from __future__ import annotations
 
 import base64
+import json
 import hashlib
 import logging
 import os
@@ -100,6 +101,8 @@ class AcquiredMedia:
     duration: float
     method: str
     downloader: str = ""
+    title: str = ""
+    description: str = ""
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -305,6 +308,7 @@ def _acquire_with_ytdlp(
             YTDLP_FORMAT,
             "--merge-output-format",
             "mp4",
+            "--write-info-json",
             "-o",
             template,
             url,
@@ -312,7 +316,7 @@ def _acquire_with_ytdlp(
         timeout=timeout,
     )
     video_path = _find_downloaded(workdir, "yt_source")
-    return _acquire_local_video(
+    media = _acquire_local_video(
         video_path,
         settings,
         method="yt-dlp",
@@ -322,6 +326,24 @@ def _acquire_with_ytdlp(
             else "yt-dlp"
         ),
     )
+    # Pull the original caption/title from yt-dlp's info json when available.
+    info_path = workdir / "yt_source.info.json"
+    if not info_path.exists():
+        found = list(workdir.glob("*.info.json"))
+        if found:
+            info_path = found[0]
+    if info_path.exists():
+        try:
+            info = json.loads(info_path.read_text(encoding="utf-8"))
+            title = str(info.get("title") or info.get("fulltitle") or "").strip()
+            description = str(info.get("description") or "").strip()
+            if title:
+                media.title = title
+            if description:
+                media.description = description
+        except Exception as exc:
+            log.debug("Could not read yt-dlp info json: %s", exc)
+    return media
 
 
 def _acquire_with_cobalt(

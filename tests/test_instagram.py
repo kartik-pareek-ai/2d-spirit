@@ -157,6 +157,14 @@ def test_random_profile_choice_uses_one_profile(monkeypatch):
     assert candidates[0].kind == "profile"
 
 
+def test_backup_credit_uses_profile_username():
+    backup = "https://www.instagram.com/twistverse.studio/reel/abc/"
+    candidates = ig.instagram_candidates([], profiles=[], backup_links=[backup], env={})
+    assert len(candidates) == 1
+    assert candidates[0].credit == "Credit: @twistverse.studio"
+    assert candidates[0].label == "twistverse.studio"
+
+
 def test_backup_links_stay_in_candidates_after_profile_limit(monkeypatch):
     reels = [
         ig.SourceItem(

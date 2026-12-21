@@ -474,6 +474,8 @@ def instagram_candidates(
         if not {key, instagram_seen_key(url)}.isdisjoint(used):
             continue
         used.update({key, instagram_seen_key(url)})
+        username = _profile_username(url)
+        credit = f"Credit: @{username}" if username else "Credit: Instagram backup link"
         candidates.append(
             SourceItem(
                 key=key,
@@ -481,10 +483,10 @@ def instagram_candidates(
                 url=url,
                 page_url=url,
                 download_url=url,
-                credit="Credit: Instagram backup link",
+                credit=credit,
                 query="instagram backup",
                 source_id=url,
-                label=url,
+                label=username or url,
                 duration_hint=0.0,
             )
         )
