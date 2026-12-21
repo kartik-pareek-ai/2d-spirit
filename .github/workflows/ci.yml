@@ -46,12 +46,6 @@ jobs:
           pip install -r requirements-dev.txt
           python -m yt_dlp --version
 
-      - name: Cache AnimeGANv3 models
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/vta-models
-          key: vta-models-v1-${{ runner.os }}-${{ hashFiles('vta/animate.py') }}
-
       - name: Unit tests
         run: pytest -q -m "not e2e"
 
