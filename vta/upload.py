@@ -309,7 +309,7 @@ def _graph_base(env: Mapping[str, str] | None) -> tuple[str, str]:
 
 
 def _poll_settings(env: Mapping[str, str] | None) -> tuple[int, float]:
-    attempts = max(1, int(_get_env(env, "IG_POLL_INTERVAL", "10") or "10"))
+    attempts = max(1, int(_get_env(env, "IG_POLL_ATTEMPTS", "30") or "30"))
     interval = max(0.0, float(_get_env(env, "IG_POLL_INTERVAL", "10") or "10"))
     return attempts, interval
 
@@ -504,7 +504,7 @@ def upload_all(
             # Asset URLs are public by design, but keep logs short.
             if "releases/download" in base_message:
                 base_message = "temporary release asset request failed"
-            message = f"Instagram upload failed: {exc}"
+            message = f"Instagram upload failed: {base_message}"
             log.error("%s", message)
             errors.append(message)
             results.append(
