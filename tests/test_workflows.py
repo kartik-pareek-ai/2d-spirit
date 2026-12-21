@@ -22,9 +22,7 @@ def test_daily_workflow_has_schedule_dispatch_and_permissions():
     assert "timeout-minutes: 180" in DAILY
     assert "source:" in DAILY and "dry_run:" in DAILY
     assert "options: [auto, queue, stock, sample]" in DAILY
-    assert "style:" in DAILY and "smoothing:" in DAILY
     assert "preview_seconds:" in DAILY
-    assert "options: [default, hayao, shinkai, jp_face, cartoon]" in DAILY
     assert "python -m vta.pipeline" in DAILY
     assert "--github-output" in DAILY
 
@@ -36,8 +34,6 @@ def test_daily_workflow_installs_pot_provider_and_uses_node():
     assert "npx tsc" in DAILY
     assert "POT_SERVER_HOME:" in DAILY
     assert "actions/setup-node@v4" in DAILY
-    assert "actions/cache@v4" in DAILY
-    assert "~/.cache/vta-models" in DAILY
 
 
 def test_daily_workflow_passes_all_secret_and_variable_names():
@@ -47,8 +43,6 @@ def test_daily_workflow_passes_all_secret_and_variable_names():
         assert f"secrets.{name}" in DAILY, f"{name} missing from daily workflow"
     assert "secrets.GITHUB_TOKEN" in DAILY
     for name in (
-        "VTA_STYLE",
-        "VTA_SMOOTHING",
         "YOUTUBE_PRIVACY_STATUS",
         "YTDLP_PLAYER_CLIENTS",
         "COBALT_API_URL",
@@ -61,8 +55,6 @@ def test_daily_workflow_passes_all_secret_and_variable_names():
     assert "vars.VTA_APPROVED != 'true'" in DAILY
     assert "vars.VTA_APPROVED != 'true') && '10'" in DAILY
     assert "github.event.inputs.dry_run" in DAILY
-    assert "github.event.inputs.style" in DAILY
-    assert "github.event.inputs.smoothing" in DAILY
     assert "github.event.inputs.preview_seconds" in DAILY
     assert "github.event.inputs.dry_run == 'true'" in DAILY
     assert "github.event.inputs.dry_run == 'true' || vars.VTA_APPROVED != 'true') && '10'" in DAILY
@@ -91,7 +83,7 @@ def test_ci_workflow_runs_unit_and_real_sample_e2e():
     assert "pytest -q -m e2e -s" in CI
     assert 'DRY_RUN: "1"' in CI
     assert "ffmpeg" in CI
-    assert "~/.cache/vta-models" in CI
+    assert "Cache AnimeGANv3 models" not in CI
 
 
 def test_readme_and_agents_document_all_secret_names_and_setup():

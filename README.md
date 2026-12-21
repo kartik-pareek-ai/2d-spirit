@@ -1,8 +1,8 @@
 # Video to Anime
 
-Automated daily pipeline that turns a viral clip (or an unseen free stock clip)
-into an anime-style vertical Short/Reel, keeps the **original audio**, and
-uploads it to a **new YouTube channel** and an **Instagram** account.
+Automated daily pipeline that picks one random unseen video from Instagram
+profiles, downloads it, and uploads it as-is to a **new YouTube channel** and
+an **Instagram** account (original audio, captions and look).
 
 Everything runs on GitHub Actions `ubuntu-latest` (4 vCPU, 16 GB RAM, CPU only).
 No local PC is needed. This repository is standalone and does not share code,
@@ -22,7 +22,7 @@ Every successful run produces `dist/anime.mp4`:
 | Video | H.264 High, yuv420p, 24 fps, `+faststart` |
 | Audio | AAC, 48 kHz stereo, 192 kbps, **original audio window** (no new voice) |
 | Duration | **Under 60 s**; aim 30-45 s when the source allows. Long inputs use one active 50-55 s window (52 s target). |
-| Look | Whole clip stylized with AnimeGANv3 ONNX on CPU (Hayao / Shinkai / JP face) |
+| Look | Original video as-is (no filter, no style change) |
 
 The quality gate checks the final file again before upload: playable, H.264,
 1080x1920, yuv420p, AAC, faststart, duration under 60 s and within 0.25 s of the
@@ -44,18 +44,16 @@ once, then skips the source and tries the next stock candidate.
    - Stock links: direct MP4 download. Local/sample: file input.
 3. **Preprocess** — accurate trim, center-crop to 9:16, scale to 720x1280,
    24 fps, light `tpad` so video covers the audio.
-4. **Animate** — AnimeGANv3 ONNX, CPU, 4 threads, light motion-aware temporal
-   smoothing. Attempts: primary style at 720x1280 → same style at 576x1024 →   another style at 448x768. Model files are cached and SHA-256 verified.
-5. **Mux** — cut the original audio window to WAV, upscale anime frames to
-   1080x1920, encode H.264 + AAC with faststart.
-6. **Quality gate** — checks listed above; one re-mux retry.
-7. **Upload**
+4. **Mux** — cut the original audio window to WAV, scale frames to 1080x1920,
+   encode H.264 + AAC with faststart (no style change).
+5. **Quality gate** — checks listed above; one re-mux retry.
+6. **Upload**
    - YouTube Data API resumable upload with OAuth refresh token.
    - Instagram Reels through the Meta Graph API. The Reel needs a public URL, so
      the pipeline creates a temporary GitHub prerelease asset, uploads 
      `video.mp4`, publishes the Reel, then deletes the release and its tag.
    - Any platform without complete credentials is dry-run independently.
-8. **Cleanup / state** — worker directory, cookies, temp audio/video and the
+7. **Cleanup / state** — worker directory, cookies, temp audio/video and the
    temporary release asset are deleted. On a successful real run the processed
    queue link is removed, the source key is added to `seen.json`, and one line
    is appended to `upload_log.jsonl`; the workflow commits those three files.
@@ -71,7 +69,6 @@ once, then skips the source and tries the next stock candidate.
 | `vta/acquire.py` | Local/stock download, yt-dlp+POT, cobalt, direct; fallback chain |
 | `vta/stock.py` | Pexels/Pixabay search, parsing, ranking/dedupe |
 | `vta/media.py` | ffprobe/ffmpeg, preprocess, mux, quality gate, audio correlation |
-| `vta/animate.py` | AnimeGANv3 + CartoonGAN model registry/download/checksum, ONNX inference, retries |
 | `vta/upload.py` | `vta/release_store.py` | YouTube + Instagram uploads, dry-run, temp release asset |
 | `vta/pipeline.py` | Orchestration, state policy, CLI (`python3 -m vta.pipeline`) |
 | `queue/links.txt` | Manual FIFO queue (one URL per line) |
@@ -125,7 +122,6 @@ Add these in **Settings → Secrets and variables → Actions → Variables**:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `VTA_STYLE` | `hayao` | `hayao`, `shinkai`, `jp_face`, `cartoon`, or `auto` (daily rotation across anime styles) |
 | `VTA_APPROVED` | `false` | First-video approval gate. Jab tak `true` na ho, workflow automatic runs force dry-run karta hai (10 s preview). Pehla video approve hone ke baad `true` set karo |
 | `YOUTUBE_PRIVACY_STATUS` | `public` | `public`, `unlisted`, or `private` |
 | `YTDLP_PLAYER_CLIENTS` | empty | Passed as `youtube:player-client=...`, e.g. `mweb,tv,web_safari` (POT troubleshooting) |
@@ -221,11 +217,12 @@ message and does not change state.
 
 ### Instagram profile mode
 
-When the manual queue is empty, auto mode randomly chooses one of the six
-profiles in `queue/profile_links.txt`, lists its reels with yt-dlp and cookies,
-and uses an unseen reel that is 60 seconds or shorter. Reels whose title or
-caption looks like a narrated katha are preferred. If the chosen profile has no
-usable unseen reel, the other profiles are tried. If cookies are missing or
+When the manual queue is empty, auto mode randomly chooses one of the profiles
+in `queue/profile_links.txt`, lists its reels with yt-dlp and cookies, and uses
+one random unseen reel that is 60 seconds or shorter. Only creator-made/edited
+clips are used; personal/vlog/real-life reels (or reels whose caption or
+metadata indicates a personal/vlog video) are skipped. If the chosen profile has
+no usable unseen reel, the other profiles are tried. If cookies are missing or
 yt-dlp fails, the first unseen link from `queue/backup_links.txt` is used, and
 the next backup link is tried if that one fails. Every source is recorded in
 `state/seen.json` so a reel is never reused.
@@ -370,60 +367,25 @@ checks that state and worker directories are untouched/removed.
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `DRY_RUN` | `0` | `1` forces dry-run uploads and no state changes |
-| `VTA_STYLE` | `hayao` | `hayao`, `shinkai`, `jp_face`, `cartoon`, or `auto` |
-| `VTA_THREADS` | `4` | ONNX Runtime CPU threads |
 | `VTA_FPS` | `24` | `24` or `30` |
 | `VTA_WINDOW_SECONDS` | `52` | Target window for long inputs, must be in `[50, 55]` for normal runs; dry-run previews default to 10 s |
-| `VTA_SMOOTHING` | `0.25` | Previous-frame blend weight (0-0.6), reset on scene cuts |
-| `VTA_ANIMATION_ATTEMPTS | `3` | 1-3 attempts (default: primary + 2 fallbacks)
 | `VTA_STOCK_ATTEMPTS` | `3` | Stock candidates tried per run |
-| `VTA_MODELS_DIR` | `~/.cache/vta-models` | Model cache |
 | `VTA_QUEUE_FILE`, `VTA_SEEN_FILE0, `VTA_UPLOAD_LOG_FILE` | repo paths | Override state paths (tests) |
 | `YTDLP_TIMEOUT` | `1800` | Per yt-dlp call timeout in seconds |
 | `IG_POLL_ATTEMPTS`, `IG_POLL_INTERVAL` | `30`, `10` | Instagram container polling |
-
-## Model notes
-
-| Style | File | Source | SHA-256 |
-| --- | --- | --- | --- |
-| Hayao | `AnimeGANv3_Hayao_36.onnx` | Official `TachibanaYoshino/AnimeGANv3` v1.1.0 release | `95ba7b219073fd5b12f569bc38056ffd3019cf4caf15b1feb9f73d1286c9f69d` |
-| Shinkai | `AnimeGANv3_Shinkai_37.onnx` | Official v1.1.0 release | `8dc4d789c44db472447806583c56809e155280225b991bd79f9e2cb20793dcb9` |
-| JP face | `AnimeGANv3_JP_face_v1.0.onnx` | Pinned public mirror (`xuanhao44/AnimeGANv2`) because JP face is no longer in the official v1.1.0 release | `1e5f85aa230c64df96278b26bf51bc75d4327156e2f8606e613fa1574d8a6fff` |
-| 2D Cartoon | `cartoongan-hosoda.onnx` | `clibdev/CartoonGAN-Test-Pytorch-Torch` release `1.0.0` (Hosoda model) | `68fb08fa85f073627efc3148c0653aaf60ca86ba172a7c5586bd271dad47f422` |
-
-- AnimeGANv3 models (Hayao ~4.2 MB, Shinkai ~4.2 MB, JP face ~6.1 MB) use NHWC RGB input in `[-1, 1]`.
-- `cartoon` uses the CartoonGAN Hosoda ONNX model (~42.6 MB), NCHW BGR input in `[-1, 1]`, plus a deterministic CPU post-process (bilateral colour smoothing, 8-colour quantisation and Canny outlines) so the result reads as a flat 2D cartoon instead of a lightly filtered photo. Retries stay on CartoonGAN at lower resolutions and never silently switch to an anime style. The upstream repository is MIT-licensed; retain attribution when redistributing the model. Training-data provenance is not separately documented upstream, so review it before commercial redistribution.
-- AnimeGANv3 has a custom license (non-commercial terms). The project owner
-  explicitly accepts this and handles licensing/monetization separately.
-- Caching: workflow cache key `vta-models-v1-<os>-<hash of vta/animate.py>`.
-  Change the key prefix when you add/change models. Checksums are verified on
-  every load; a corrupt cache entry is removed and re-downloaded.
-
-## Performance and limits
-
-- Benchmarks from the spec on 4 vCPU: 512x512 ≈ 0.29 s/frame, 720x1280 ≈ 1.17 s/frame.
-- A 52 s clip at 24 fps = 1,248 frames. That is roughly 25-45 minutes for the
-  primary 720x1280 attempt on a 4 vCPU runner. The workflow timeout is 180
-  minutes, which leaves room for one or two lower-res retries.
-- Fallback attempts are faster: 576x1024 and 448x768 process fewer pixels.
-- The pipeline is single-job by design; the `daily-video` concurrency group
-  prevents two runs from editing state at once.
-- Runner disk is ephemeral. No videos are committed; only the three state files
-  are committed after a real run.
 
 ## Verified vs. not verified
 
 **Automated tests (all run in CI, and locally for this change):**
 
 - Unit tests: queue FIFO, seen dedupe, window selection, stock parsing/ranking/
-  dedupe, style order/attempts, model checksum cache, quality gate (good clip,
-  blank+silent clip, wrong format, 60 s+ clip, duration mismatch), upload
-  dry-run/real request sequences with fake HTTP, release asset cleanup,
-  pipeline state transitions and worker cleanup.
-- Real E2E on `sample/sample.mp4` with the actual Hayao ONNX model: output is
-  1080x1920 H.264/AAC, faststart, under 60 s, original audio correlation,
-  anime frames differ from source, blank/silent checks pass, dry-run upload
-  logs emitted, state untouched, worker directory removed.
+  dedupe, quality gate (good clip, blank+silent clip, wrong format, 60 s+ clip,
+  duration mismatch), upload dry-run/real request sequences with fake HTTP,
+  release asset cleanup, pipeline state transitions and worker cleanup.
+- Real E2E on `sample/sample.mp4`: output is 1080x1920 H.264/AAC, faststart,
+  under 60 s, original audio correlation, output keeps the original look,
+  blank/silent checks pass, dry-run upload logs emitted, state untouched,
+  worker directory removed.
 
 **Not verifiable without the real credentials (verify after adding secrets):**
 
@@ -450,12 +412,16 @@ checks that state and worker directories are untouched/removed.
 | Instagram media not ready after polling | Raise `IG_POLL_ATTEMPTS` / `IG_POLL_INTERVAL` variables if Meta is slow |
 | "Auto mode needs PEXELS_API_KEY..." | Add at least one stock key, or put a link in `queue/links.txt` |
 | Queue line error | Each non-comment line must be one `http(s)` URL with no spaces |
-| Anime attempt fails / job timeout | Model checksum mismatch: workflow re-downloads. Slow runner: lower `VTA_FPS` to 24, keep `VTA_ANIMATION_ATTEMPTS=3`, or choose a lighter style (`VTA_STYLE=hayao`) |
 | Job succeeded in dry-run but no artifact | Artifacts are uploaded only when **no** real upload happened; check the run logs for `dry_run=0` |
 | Scheduled/dispatch run skipped with `[DAILY_GUARD]` | Aaj ki IST date me real upload already ho chuka hai; ye expected hai, duplicate nahi hoga |
 | Scheduled run sirf 10 s preview bana raha hai | `VTA_APPROVED=true` set karo, pehla video approve hone ke baad |
 
 ## License
 
-Code in this repository has no separate license file yet. AnimeGANv3 model
-files are governed by their own license; see **Model notes**.
+Code in this repository has no separate license file yet.
+
+## Profile selection rule
+
+Only creator-made/edited clips (AI-made or edited) are used. Personal/vlog/real-life
+videos where the creator appears, or normal real footage, are skipped. Reels whose
+caption or metadata indicates a personal/vlog video are skipped in selection code.

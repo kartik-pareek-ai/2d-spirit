@@ -21,19 +21,6 @@ from .acquire import SourceItem, _ytdlp_common, queue_seen_key
 
 log = logging.getLogger("vta.instagram")
 
-KATHA_KEYWORDS = (
-    "katha",
-    "pravachan",
-    "maharaj",
-    "bhajan",
-    "satsang",
-    "upadesh",
-    "geeta",
-    "gita",
-    "ramayan",
-    "bhagwat",
-)
-
 MAX_REEL_SECONDS = 60.0
 
 
@@ -82,12 +69,6 @@ def instagram_seen_key(url: str, title: str = "") -> str:
 profile_seen_key = instagram_seen_key
 instagram_reel_seen_key = instagram_seen_key
 stable_source_id = instagram_seen_key
-
-
-def katha_score(text: str | None) -> int:
-    """Higher score means the text looks like a narrated katha."""
-    value = (text or "").lower()
-    return sum(value.count(keyword) for keyword in KATHA_KEYWORDS)
 
 
 def _duration(value: Any) -> float:
@@ -200,6 +181,36 @@ def list_profile_reels(
             shutil.rmtree(workdir, ignore_errors=True)
 
 
+PERSONAL_VIDEO_KEYWORDS = (
+    "vlog",
+    "personal",
+    "day in my life",
+    "behind the scenes",
+    "my life",
+    "real life",
+    "normal footage",
+)
+
+
+def is_personal_video(text: str | None) -> bool:
+    """True when a reel looks like a personal/vlog/real-life video."""
+    lowered = str(text or "").strip().lower()
+    return any(keyword in lowered for keyword in PERSONAL_VIDEO_KEYWORDS)
+
+
+def is_creator_made_video(text: str | None) -> bool:
+    """True when a reel is not an obvious personal/vlog video."""
+    return not is_personal_video(text)
+
+
+# Compatibility aliases for callers/tests using other names.
+is_personal_reel = is_personal_video
+is_creator_made_clip = is_creator_made_video
+is_creator_made = is_creator_made_video
+personal_video_keywords = PERSONAL_VIDEO_KEYWORDS
+
+
+
 def instagram_candidates(
     seen_keys: Iterable[str],
     *,
@@ -230,10 +241,12 @@ def instagram_candidates(
             for reel in reels
             if reel.key not in used
             and (reel.duration_hint <= 0 or reel.duration_hint <= MAX_REEL_SECONDS)
+            and not is_personal_video(reel.label)
         ]
         if not fresh:
             continue
-        fresh.sort(key=lambda item: katha_score(item.label), reverse=True)
+        # Randomise so we do not always take the latest reel.
+        rng.shuffle(fresh)
 
         for reel in fresh:
             if reel.key in used:

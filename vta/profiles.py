@@ -2,12 +2,10 @@
 
 from .instagram import *  # noqa: F401,F403
 from .instagram import (
-    KATHA_KEYWORDS,
     MAX_REEL_SECONDS,
     fetch_profile_reels,
     instagram_candidates,
     instagram_seen_key,
-    katha_score,
     list_instagram_reels,
     list_profile_reels,
     load_backup_links,
@@ -15,4 +13,6 @@ from .instagram import (
     profile_candidates,
     profile_seen_key,
     stable_source_id,
+    is_personal_video,
+    is_creator_made_video,
 )

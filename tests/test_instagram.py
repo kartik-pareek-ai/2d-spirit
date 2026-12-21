@@ -27,10 +27,6 @@ def test_seen_key_is_stable_and_uses_url():
     assert a != ig.instagram_seen_key("https://example.com/r/2")
 
 
-def test_katha_score_prefers_narrated_reels():
-    assert ig.katha_score("Daily katha by Maharaj") > ig.katha_score("random dance")
-
-
 def _fake_subprocess(stdout: str):
     def run(*args, **kwargs):
         return subprocess.CompletedProcess(args=args[0], returncode=0, stdout=stdout.encode(), stderr=b"")
@@ -50,7 +46,7 @@ def test_list_profile_reels_parses_entries(settings, tmp_path, monkeypatch):
     assert reels[1].duration_hint == 90
 
 
-def test_candidates_filter_long_reels_and_prefer_katha(settings, monkeypatch):
+def test_candidates_filter_long_reels(settings, monkeypatch):
     reels = [
         ig.SourceItem(key="ig:long", kind="profile", url="u1", page_url="u1", label="long", duration_hint=90),
         ig.SourceItem(key="ig:dance", kind="profile", url="u2", page_url="u2", label="dance", duration_hint=30),
@@ -68,7 +64,7 @@ def test_candidates_filter_long_reels_and_prefer_katha(settings, monkeypatch):
         env={},
         rng=random.Random(1),
     )
-    assert [c.key for c in candidates if c.kind == "profile"] == ["ig:katha", "ig:dance"]
+    assert {c.key for c in candidates if c.kind == "profile"} == {"ig:dance", "ig:katha"}
     assert all(c.duration_hint <= 60 for c in candidates if c.kind == "profile")
     assert any(c.kind == "backup" for c in candidates)
 

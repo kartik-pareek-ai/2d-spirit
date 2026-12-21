@@ -97,7 +97,7 @@ def _result_for(
     record = _make_record(
         source=candidate,
         mode=mode,
-        style="hayao",
+        style="original",
         duration=10.0,
         gate=None,
         uploads=uploads,
@@ -108,7 +108,7 @@ def _result_for(
     result = RunResult(
         source=candidate,
         final_path=final_path,
-        style="hayao",
+        style="original",
         duration=10.0,
         effective_dry_run=effective_dry_run,
         state_dirty=False,

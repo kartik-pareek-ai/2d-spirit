@@ -1,21 +1,3 @@
-"""End-to-end pipeline orchestration and CLI.
-
-Queue behaviour:
-- ``queue/links.txt`` is FIFO; one link per line; comments start with ``#``.
-- Queue has priority. Only when it is empty does auto mode pick Pexels/Pixabay
-  stock clips that are not in ``state/seen.json``.
-
-State behaviour:
-- ``DRY_RUN=1`` (or no complete platform credentials) never consumes a queue
-  link, never updates seen.json and never writes state/upload_log.jsonl.
-- Real state changes happen only after a successful run: the processed queue
-  link is removed, the source key is added to seen.json, and one line is
-  appended to upload_log.jsonl. Workflow commits these three files.
-- A failed queue source stays at the head of the queue. A failed upload keeps
-  the link unless the other platform already succeeded (then the source counts
-  as used, to avoid posting a duplicate next day).
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -35,12 +17,6 @@ from .acquire import (
     SourceItem,
     acquire,
     queue_seen_key,
-)
-from .animate import (
-    STYLES,
-    AnimationError,
-    AnimationResult,
-    animate_with_fallback,
 )
 from .audio_window import extract_audio_window
 from .config import REPO_ROOT, Settings
@@ -115,7 +91,7 @@ class RunResult:
     state_dirty: bool
     mode: str
     acquired: AcquiredMedia | None
-    animation: AnimationResult | None
+    animation: Any | None
     gate: GateResult | None
     metadata: UploadMetadata | None
     uploads: list[UploadResult]
@@ -128,7 +104,7 @@ class RunResult:
             "mode": self.mode,
             "source": self.source.to_public_dict(),
             "style": self.style,
-            "style_display": STYLES[self.style].display_name,
+            "style_display": "Original (no filter)",
             "duration": round(self.duration, 3),
             "effective_dry_run": self.effective_dry_run,
             "state_updated": self.state_dirty,
@@ -404,22 +380,6 @@ def _process_candidate(
             trim_start=acquired.video_trim_start,
             duration=acquired.duration,
         )
-        animation = animate_with_fallback(
-            settings,
-            prepped,
-            workdir / "anime.mp4",
-            duration=acquired.duration,
-            day=day,
-        )
-        log.info(
-            "Animation done: style=%s size=%dx%d frames=%d in %.1fs (failed attempts=%d)",
-            animation.style,
-            animation.width,
-            animation.height,
-            animation.frames,
-            animation.seconds,
-            animation.attempts_failed,
-        )
 
         audio_wav = extract_audio_window(
             settings.ffmpeg,
@@ -431,7 +391,7 @@ def _process_candidate(
 
         mux_final(
             settings,
-            animation.output_path,
+            prepped,
             audio_wav,
             final_path,
             duration=acquired.duration,
@@ -442,7 +402,7 @@ def _process_candidate(
             log.info("Retrying final mux once before giving up")
             mux_final(
                 settings,
-                animation.output_path,
+                prepped,
                 audio_wav,
                 final_path,
                 duration=acquired.duration,
@@ -466,7 +426,7 @@ def _process_candidate(
             gate.info.get("audio_max_db") if gate.info.get("audio_max_db") is not None else -999.0,
         )
 
-        metadata = build_metadata(candidate, STYLES[animation.style].display_name, acquired.duration)
+        metadata = build_metadata(candidate, acquired.duration)
         outcome = upload_all(final_path, metadata, settings, env=env)
         effective_dry_run = not outcome.any_uploaded
         if not effective_dry_run:
@@ -475,7 +435,7 @@ def _process_candidate(
         record = _make_record(
             source=candidate,
             mode=mode,
-            style=animation.style,
+            style="original",
             duration=acquired.duration,
             gate=gate,
             uploads=outcome.results,
@@ -486,13 +446,13 @@ def _process_candidate(
         result = RunResult(
             source=candidate,
             final_path=final_path,
-            style=animation.style,
+            style="original",
             duration=acquired.duration,
             effective_dry_run=effective_dry_run,
             state_dirty=False,
             mode=mode,
             acquired=acquired,
-            animation=animation,
+            animation=None,
             gate=gate,
             metadata=metadata,
             uploads=outcome.results,
@@ -506,9 +466,8 @@ def _process_candidate(
                 record=record,
             )
         log.info(
-            "[DONE] source=%s style=%s duration=%.2fs dry_run=%s output=%s",
+            "[DONE] source=%s duration=%.2fs dry_run=%s output=%s",
             candidate.key,
-            animation.style,
             acquired.duration,
             effective_dry_run,
             final_path,

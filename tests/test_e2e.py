@@ -66,8 +66,6 @@ def test_sample_clip_end_to_end_dry_run(tmp_path: Path, caplog):
         ffmpeg=os.environ.get("VTA_FFMPEG", "ffmpeg"),
         ffprobe=os.environ.get("VTA_FFPROBE", "ffprobe"),
         dry_run=True,
-        style="hayao",
-        threads=4,
     )
 
     started = time.monotonic()
@@ -79,11 +77,7 @@ def test_sample_clip_end_to_end_dry_run(tmp_path: Path, caplog):
     assert result.mode == "sample"
     assert result.effective_dry_run is True
     assert result.state_dirty is False
-    assert result.animation is not None
-    assert result.animation.style == "hayao"
-    assert result.animation.width == 720 and result.animation.height == 1280
-    assert result.animation.frames == 24  # 1.0 s sample at 24 fps
-    assert result.animation.attempts_failed == 0
+    assert result.animation is None
 
     gate = result.gate
     assert gate is not None and gate.ok, gate.errors if gate else "no gate result"
@@ -109,19 +103,15 @@ def test_sample_clip_end_to_end_dry_run(tmp_path: Path, caplog):
     correlation = audio_correlation(settings, sample, final, start=0.0, max_seconds=0.9)
     assert correlation > 0.95, f"original audio correlation too low: {correlation:.4f}"
 
-    # Real anime frames: output must visibly differ from the source frames and have detail.
+    # Output keeps the original look (no filter): frame shape and non-blank detail.
     source_frame = _grab_frame(settings.ffmpeg, sample, 0.5, tmp_path / "source_frame.png")
-    anime_frame = _grab_frame(settings.ffmpeg, final, 0.5, tmp_path / "anime_frame.png")
-    assert anime_frame.shape[:2] == (1920, 1080)
-    source_small = cv2.resize(source_frame, (180, 320), interpolation=cv2.INTER_AREA).astype(np.float32)
-    anime_small = cv2.resize(anime_frame, (180, 320), interpolation=cv2.INTER_AREA).astype(np.float32)
-    mean_abs_diff = float(np.mean(np.abs(source_small - anime_small)))
-    anime_gray = cv2.cvtColor(anime_frame, cv2.COLOR_BGR2GRAY)
-    anime_std = float(anime_gray.std())
-    anime_lap_var = float(cv2.Laplacian(anime_gray, cv2.CV_64F).var())
-    assert mean_abs_diff > 8.0, f"anime frame looks identical to source (diff={mean_abs_diff:.2f})"
-    assert anime_std > 10.0, f"anime frame looks blank (std={anime_std:.2f})"
-    assert anime_lap_var > 10.0
+    output_frame = _grab_frame(settings.ffmpeg, final, 0.5, tmp_path / "output_frame.png")
+    assert output_frame.shape[:2] == (1920, 1080)
+    output_gray = cv2.cvtColor(output_frame, cv2.COLOR_BGR2GRAY)
+    output_std = float(output_gray.std())
+    output_lap_var = float(cv2.Laplacian(output_gray, cv2.CV_64F).var())
+    assert output_std > 10.0, f"output frame looks blank (std={output_std:.2f})"
+    assert output_lap_var > 5.0
 
     # Uploads are dry-run and no repo state was mutated.
     assert [u.platform for u in result.uploads] == ["youtube", "instagram"]
@@ -130,28 +120,27 @@ def test_sample_clip_end_to_end_dry_run(tmp_path: Path, caplog):
     assert not settings.upload_log_file.exists()
     assert queue_file.read_text(encoding="utf-8") == "# empty queue for the e2e sample\n"
     assert "[DRY_RUN] YouTube" in caplog.text and "[DRY_RUN] Instagram" in caplog.text
-    assert "Original audio, stylized with AnimeGANv3" in result.metadata.description
+    assert "Original audio" in result.metadata.description
     # Temporary worker directory was removed.
     assert list(settings.build_dir.glob("vta-*")) == []
 
     preview = np.hstack(
         [
             cv2.resize(source_frame, (540, 960), interpolation=cv2.INTER_AREA),
-            cv2.resize(anime_frame, (540, 960), interpolation=cv2.INTER_AREA),
+            cv2.resize(output_frame, (540, 960), interpolation=cv2.INTER_AREA),
         ]
     )
     cv2.imwrite(str(final.parent / "e2e_preview.jpg"), preview)
     report = {
-        "check": "bundled 1.0 s sample -> real AnimeGANv3 Hayao -> 1080x1920 H.264/AAC dry run",
+        "check": "bundled 1.0 s sample -> original video as-is -> 1080x1920 H.264/AAC dry run",
         "elapsed_seconds": round(elapsed, 2),
         "ffprobe": info.as_dict(),
         "source_probe": source_info.as_dict(),
         "quality_gate": gate.as_dict(),
         "audio_correlation_vs_source": round(correlation, 5),
-        "anime_frame_mean_abs_diff_vs_source": round(mean_abs_diff, 3),
-        "anime_frame_gray_std": round(anime_std, 2),
-        "anime_frame_laplacian_var": round(anime_lap_var, 2),
-        "animation": result.animation.as_dict(),
+        "output_frame_gray_std": round(output_std, 2),
+        "output_frame_laplacian_var": round(output_lap_var, 2),
+        "animation": None,
         "acquisition": result.acquired.as_dict() if result.acquired else None,
         "uploads": [upload.as_dict() for upload in result.uploads],
     }

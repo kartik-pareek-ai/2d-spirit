@@ -123,9 +123,17 @@ def has_any_upload_credentials(env: Mapping[str, str] | None = None) -> bool:
 
 
 def build_metadata(
-    source: SourceItem, style_display: str, duration: float
+    source: SourceItem, style_display: Any = "", duration: float | None = None
 ) -> UploadMetadata:
     """Build title/description/caption without relying on any LLM."""
+    # Backward-compatible call shapes:
+    #   build_metadata(source, duration)
+    #   build_metadata(source, style_display, duration)
+    if isinstance(style_display, (int, float)) and duration is None:
+        duration = float(style_display)
+        style_display = ""
+    if duration is None:
+        duration = 0.0
     if source.kind == "stock" and source.query:
         query_title = source.query.strip().title()
         if query_title.lower().startswith("anime "):
@@ -146,12 +154,10 @@ def build_metadata(
     credit_line = ("\n" + " | ".join(credits)) if credits else ""
 
     description = (
-        f"Original audio, stylized with AnimeGANv3 ({style_display}). No voice generated."
-        f"{credit_line}\n#anime #animeart #shorts #reels"
+        f"Original audio. No voice generated.{credit_line}\n#shorts #reels"
     )[:5000]
     caption = (
-        f"{title}\n\nOriginal audio. Anime style: {style_display}.{credit_line}\n"
-        "#anime #animeart #reels #animeedit"
+        f"{title}\n\nOriginal audio.{credit_line}\n#shorts #reels"
     )[:2200]
     return UploadMetadata(title=title, description=description, caption=caption, tags=list(YOUTUBE_TAGS))
 

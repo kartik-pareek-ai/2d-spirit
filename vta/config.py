@@ -22,8 +22,6 @@ PREP_WIDTH = 720
 PREP_HEIGHT = 1280
 DEFAULT_FPS = 24
 
-# Animation attempts: primary at 720x1280, then two cheaper fallbacks.
-ANIMATION_SIZES: tuple[tuple[int, int], ...] = ((720, 1280), (576, 1024), (448, 768))
 
 
 def _env_bool(name: str, default: bool = False) -> bool:
@@ -89,10 +87,6 @@ class Settings:
     max_output_seconds: float = MAX_OUTPUT_SECONDS
     min_output_seconds: float = MIN_OUTPUT_SECONDS
 
-    style: str = "hayao"
-    threads: int = 4
-    smoothing: float = 0.25
-    animation_attempts: int = 3
     stock_attempts: int = 3
     profile_links_file: Path = REPO_ROOT / "queue" / "profile_links.txt"
     backup_links_file: Path = REPO_ROOT / "queue" / "backup_links.txt"
@@ -113,8 +107,6 @@ class Settings:
         fps = _env_int("VTA_FPS", DEFAULT_FPS)
         if fps not in (24, 30):
             raise ValueError("VTA_FPS must be 24 or 30")
-        threads = max(1, _env_int("VTA_THREADS", 4))
-        smoothing = min(0.6, max(0.0, _env_float("VTA_SMOOTHING", 0.25)))
         return cls(
             queue_file=_env_path("VTA_QUEUE_FILE", REPO_ROOT / "queue" / "links.txt"),
             seen_file=_env_path("VTA_SEEN_FILE", REPO_ROOT / "state" / "seen.json"),
@@ -144,10 +136,6 @@ class Settings:
             min_output_seconds=_env_float(
                 "VTA_MIN_OUTPUT_SECONDS", MIN_OUTPUT_SECONDS
             ),
-            style=os.environ.get("VTA_STYLE", "hayao").strip().lower() or "hayao",
-            threads=threads,
-            smoothing=smoothing,
-            animation_attempts=max(1, _env_int("VTA_ANIMATION_ATTEMPTS", 3)),
             stock_attempts=max(1, _env_int("VTA_STOCK_ATTEMPTS", 3)),
             profile_links_file=_env_path_with_aliases(
                 ("VTA_PROFILE_LINKS_FILE", "VTA_PROFILES_FILE", "VTA_INSTAGRAM_PROFILES_FILE"),

@@ -41,6 +41,13 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: _download
 
+      - name: Install ffmpeg
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          ffmpeg -version | head -n 1
+
       - name: Build Pages site
         run: python3 scripts/publish_preview.py "${{ inputs.label }}" _download site
 
