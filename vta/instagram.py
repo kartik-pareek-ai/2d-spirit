@@ -22,6 +22,19 @@ from .acquire import SourceItem, _ytdlp_common, queue_seen_key, sanitize_text
 
 log = logging.getLogger("vta.instagram")
 
+# Last profile-listing failure reason, for run reports and diagnostics.
+_last_profile_listing_error: str = ""
+_last_http_status: int | None = None
+
+
+def get_last_profile_listing_error() -> str:
+    return _last_profile_listing_error
+
+
+def _set_last_profile_listing_error(reason: str) -> None:
+    global _last_profile_listing_error
+    _last_profile_listing_error = str(reason or "").strip()
+
 
 def _profile_username(profile_url: str) -> str:
     """Extract the username from an Instagram profile URL."""
@@ -122,10 +135,44 @@ WEB_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, l
 MOBILE_UA = "Instagram 275.0.0.27.98 Android (33/13; 420dpi; 1080x2400; samsung; SM-G991B; o1s; exynos2100; en_US; 458229258)"
 
 
+import time as _time
+
+
+def _http_get(url, *, params=None, headers=None, timeout=30, max_attempts=3):
+    """GET with retry/backoff on 429/403/5xx. Returns the last response (or raises)."""
+    last_response = None
+    last_exc = None
+    for attempt in range(1, max_attempts + 1):
+        try:
+            resp = requests.get(url, params=params, headers=headers, timeout=timeout)
+        except requests.RequestException as exc:
+            last_exc = exc
+            if attempt < max_attempts:
+                _time.sleep(min(2 ** attempt, 8))
+                continue
+            raise
+        global _last_http_status
+        _last_http_status = resp.status_code
+        last_response = resp
+        if resp.status_code in (429, 403) or resp.status_code >= 500:
+            if attempt < max_attempts:
+                retry_after = resp.headers.get("Retry-After") if hasattr(resp, "headers") else None
+                sleep = min(2 ** attempt, 8)
+                if isinstance(retry_after, str) and retry_after.isdigit():
+                    sleep = min(int(retry_after), 15)
+                _time.sleep(sleep)
+                continue
+            return resp
+        return resp
+    if last_exc is not None and last_response is None:
+        raise last_exc
+    return last_response
+
+
 def _resolve_user_pk(username, cookies, timeout):
     # Mobile endpoint first (often works when web is blocked).
     try:
-        resp = requests.get(
+        resp = _http_get(
             f"https://i.instagram.com/api/v1/users/{username}/usernameinfo/",
             headers={"User-Agent": MOBILE_UA, "Cookie": _cookie_header(cookies)},
             timeout=timeout,
@@ -138,7 +185,7 @@ def _resolve_user_pk(username, cookies, timeout):
         pass
     # Web profile info.
     try:
-        resp = requests.get(
+        resp = _http_get(
             "https://www.instagram.com/api/v1/users/web_profile_info/",
             params={"username": username},
             headers={
@@ -157,7 +204,7 @@ def _resolve_user_pk(username, cookies, timeout):
         pass
     # Topsearch fallback.
     try:
-        resp = requests.get(
+        resp = _http_get(
             "https://www.instagram.com/web/search/topsearch/",
             params={"query": username},
             headers={
@@ -274,7 +321,7 @@ def _fetch_reels(username, pk, cookies, limit, timeout):
                     "target_user_id": str(pk),
                 }
             }
-            resp = requests.get(
+            resp = _http_get(
                 "https://www.instagram.com/graphql/query/",
                 params={"doc_id": "28971369649196954", "variables": json.dumps(variables)},
                 headers={
@@ -299,7 +346,7 @@ def _fetch_reels(username, pk, cookies, limit, timeout):
     # 2. web_profile_info recent media.
     if not results:
         try:
-            resp = requests.get(
+            resp = _http_get(
                 "https://www.instagram.com/api/v1/users/web_profile_info/",
                 params={"username": username},
                 headers={
@@ -356,15 +403,43 @@ def list_profile_reels(
         return []
     cookies = _cookies_from_env(source_env)
     if not cookies:
-        log.warning("Instagram cookies are missing; cannot list profile %s", profile_url)
+        reason = "Instagram cookies are missing; cannot list profile (no session)"
+        log.warning("%s: %s", reason, profile_url)
+        _set_last_profile_listing_error(reason)
         return []
 
     try:
         pk = _resolve_user_pk(username, cookies, timeout)
-        reels = _fetch_reels(username, pk, cookies, max(1, int(limit)), timeout)
+        if not pk:
+            status = _last_http_status
+            reason = (
+                f"Instagram profile listing blocked for {username}: "
+                f"could not resolve user pk (HTTP {status})"
+            )
+            if status in (429, 403):
+                reason += " (rate-limited/blocked)"
+            log.warning(reason)
+            _set_last_profile_listing_error(reason)
+            # Still try fetching with username as pk fallback? No; return [].
+        reels = _fetch_reels(username, pk, cookies, max(1, int(limit)), timeout) if pk else []
+        if not reels:
+            status = _last_http_status
+            if pk:
+                reason = (
+                    f"Instagram profile listing returned no reels for {username} "
+                    f"(HTTP {status})"
+                )
+                if status in (429, 403):
+                    reason += " (rate-limited/blocked)"
+                log.warning(reason)
+                _set_last_profile_listing_error(reason)
+            return []
+        _set_last_profile_listing_error("")
         return reels
     except Exception as exc:
-        log.warning("Instagram profile listing crashed for %s: %s", profile_url, exc)
+        reason = f"Instagram profile listing crashed for {profile_url}: {exc}"
+        log.warning("%s", reason)
+        _set_last_profile_listing_error(reason)
         return []
 
 PERSONAL_VIDEO_KEYWORDS = (
@@ -497,7 +572,7 @@ def instagram_candidates(
     return candidates
 
 
-# Compatibility aliases for tests or callers using other names.
+# Compatibility aliases for callers/tests using other names.
 profile_candidates = instagram_candidates
 instagram_profile_candidates = instagram_candidates
 fetch_profile_reels = list_profile_reels
