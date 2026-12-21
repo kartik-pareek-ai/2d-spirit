@@ -1,0 +1,103 @@
+-        audio_info = probe_media(audio_path, settings.ffprobe)
+-    except MediaError as exc:
+-        raise DownloaderError(f"yt-dlp audio is not usable: {exc}") from exc
+-    if not audio_info.has_audio:
+-        raise DownloaderError("yt-dlp downloaded a file without audio")
+-    try:
+-        window, audio_duration = _choose_window_for_audio(
+-            settings.ffmpeg, audio_path, None, settings
+-        )
+-    except AudioError as exc:
+-        raise DownloaderError(f"could not analyze yt-dlp audio: {exc}") from exc
+-
+-    section_start = max(0.0, window.start - SECTION_MARGIN_SECONDS)
+-    section_end = min(audio_duration, window.end + SECTION_MARGIN_SECONDS)
+-    if section_end - section_start < window.duration:
+-        section_end = min(audio_duration, section_start + window.duration + SECTION_MARGIN_SECONDS)
+-    if section_end <= section_start:
+-        raise DownloaderError("could not compute a video download section")
+-    log.info(
+-        "Audio window: start=%.2fs duration=%.2fs score=%.3f; downloading video section %.2f-%.2fs",
+-        window.start,
+-        window.duration,
+-        window.score,
+-        section_start,
+-        section_end,
+-    )
+-
+-    video_template = str(workdir / "yt_video.%(ext)s")
++    template = str(workdir / "yt_source.%(ext)s")
++    log.info("Downloader yt-dlp: fetching %s", _safe_url(url))
+     _run_ytdlp(
+         common
+         + [
+             "-f",
+-            YTDLP_VIDEO_FORMAT,
+-            "--download-sections",
+-            f"*{section_start:.3f}-{section_end:.3f}",
+-            "--force-keyframes-at-cuts",
++            YTDLP_FORMAT,
++            "--merge-output-format",
++            "mp4",
+             "-o",
+-            video_template,
++            template,
+             url,
+         ],
+         timeout=timeout,
+     )
+-    video_path = _find_downloaded(workdir, "yt_video")
+-    try:
+-        video_info = probe_media(video_path, settings.ffprobe)
+-    except MediaError as exc:
+-        raise DownloaderError(f"yt-dlp video section is not usable: {exc}") from exc
+-    if not video_info.has_video:
+-        raise DownloaderError("yt-dlp section download produced no video stream")
+-
+-    return AcquiredMedia(
+-        video_path=video_path,
+-        audio_path=audio_path,
+-        audio_start=window.start,
+-        video_trim_start=max(0.0, window.start - section_start),
+-        duration=window.duration,
++    video_path = _find_downloaded(workdir, "yt_source")
++    return _acquire_local_video(
++        video_path,
++        settings,
+         method="yt-dlp",
+-        window=window,
+         downloader=(
+             "yt-dlp+pot-provider"
+             if str(env.get("POT_SERVER_HOME", "") or "").strip()
+             else "yt-dlp"
+         ),
+-        window_score=window.score,
+     )
+ 
+ 
+@@ -512,17 +411,15 @@ def _acquire_remote(
+         try:
+             media = strategy()
+             log.info(
+-                "Acquired via %s: video=%s audio=%s start=%.2fs duration=%.2fs",
++                "Acquired via %s: video=%s duration=%.2fs",
+                 name,
+                 media.video_path.name,
+-                media.audio_path.name,
+-                media.audio_start,
+                 media.duration,
+             )
+             if errors:
+                 log.info("Earlier downloader errors: %s", errors)
+             return media
+-        except (DownloaderError, AcquisitionError, AudioError, MediaError) as exc:
++        except (DownloaderError, AcquisitionError, MediaError) as exc:
+             errors[name] = str(exc)[-600:]
+             log.warning("Downloader %s failed: %s", name, str(exc)[-300:])
+         except Exception as exc:  # never let one strategy abort the fallback chain
+@@ -539,7 +436,7 @@ def acquire(
+     *,
+     env: Mapping[str, str] | None = None,
+ ) -> AcquiredMedia:
+-    """Acquire source media and select the audio window to use."""
++    """Acquire source media, unchanged and untrimmed."""
