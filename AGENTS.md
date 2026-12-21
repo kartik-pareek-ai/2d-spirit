@@ -64,6 +64,12 @@ Guidance for coding agents working in `kartik-pareek-ai/video-to-anime`.
   stock. When every candidate in one stage fails to download, the next stage is
   tried. A failed queue link stays at the queue head. `--source queue` with an
   empty queue logs a clear line and falls back to Instagram profiles, then stock.
+- **Dry-run sample fallback.** In a dry run (`DRY_RUN=1`/`--dry-run`), when no
+  live source resolves (no unseen Instagram/backup candidates, empty queue, no
+  stock keys), `resolve_candidates()` logs a `[DRY_RUN]` warning and returns the
+  bundled `sample/sample.mp4` fixture with mode `sample`. The run still finishes
+  and uploads the inspection artifact; state is untouched. Real runs still fail
+  with the clear stock/queue error.
 - **Temporary public asset for Instagram** is a GitHub prerelease asset created
   in `GitHubReleaseStore.create_and_upload`; it must be deleted in a `finally`
   block even when publishing fails. Never leave a public release behind.

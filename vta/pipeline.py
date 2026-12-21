@@ -225,6 +225,31 @@ def _queue_candidate(settings: Settings, *, log_prefix: str = "") -> SourceItem 
     )
 
 
+def _dry_run_sample_fallback(settings: Settings, source_mode: str) -> SourceItem | None:
+    """Bundled sample source for a dry run when no live source can be resolved.
+
+    Dry runs must finish even without Instagram cookies, queue links or stock
+    API keys, so the workflow can still produce the inspection artifact. Real
+    runs never use this fallback.
+    """
+    if not settings.dry_run:
+        return None
+    sample = REPO_ROOT / "sample" / "sample.mp4"
+    if not sample.exists():
+        log.warning(
+            "[DRY_RUN] No live source available (--source %s) and bundled sample is missing: %s",
+            source_mode,
+            sample,
+        )
+        return None
+    log.warning(
+        "[DRY_RUN] No live source available (--source %s; profiles/backups/queue empty "
+        "or stock keys missing); using the bundled sample fixture so the dry run can finish",
+        source_mode,
+    )
+    return _local_source(sample, label="sample", key_prefix="sample")
+
+
 def _stock_fallback_candidates(
     settings: Settings,
     seen: SeenStore,
@@ -341,8 +366,14 @@ def resolve_candidates(
             env=env,
         )
     except StockError as exc:
+        sample = _dry_run_sample_fallback(settings, source_mode)
+        if sample:
+            return [sample], "sample"
         raise PipelineError(str(exc)) from exc
     if not candidates:
+        sample = _dry_run_sample_fallback(settings, source_mode)
+        if sample:
+            return [sample], "sample"
         raise PipelineError("no unseen stock candidates available")
     return candidates[: max(1, settings.stock_attempts)], "stock"
 

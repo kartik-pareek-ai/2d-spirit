@@ -312,6 +312,13 @@ In dry-run, the workflow uploads a workflow artifact named
 workspace is deleted at the end of the job. No queue link, `seen.json` entry or
 upload log line is kept from a dry-run.
 
+When a dry run cannot resolve any live source (Instagram profiles and backup
+links fail or are empty, the queue is empty, and no stock key is set), the
+pipeline logs a `[DRY_RUN]` warning and falls back to the bundled
+`sample/sample.mp4` fixture so the run still succeeds and produces the
+inspection artifact. A real (non-dry) run still fails with the clear
+`PEXELS_API_KEY`/`PIXABAY_API_KEY` or queue error.
+
 ## Manual runs
 
 ### From GitHub

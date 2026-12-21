@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import dataclasses
 from datetime import date
+
+import pytest
 
 from vta import pipeline
 from vta.acquire import SourceItem
@@ -64,6 +67,53 @@ def test_instagram_mode_uses_the_queue_when_profiles_are_empty(settings, monkeyp
     )
     assert mode == "queue"
     assert [c.url for c in candidates] == ["https://example.com/v/1"]
+
+
+def test_dry_run_with_no_live_sources_falls_back_to_bundled_sample(settings, monkeypatch):
+    """Default dry run must finish when profiles, queue and stock keys are unavailable."""
+    monkeypatch.setattr(pipeline.instagram_mod, "instagram_candidates", lambda *a, **k: [])
+
+    def no_stock_keys(*a, **k):
+        raise pipeline.StockError(
+            "Auto mode needs PEXELS_API_KEY and/or PIXABAY_API_KEY when the queue is empty."
+        )
+
+    monkeypatch.setattr(pipeline, "stock_candidates", no_stock_keys)
+    candidates, mode = pipeline.resolve_candidates(
+        settings, "instagram", None, _seen(settings), env={}, day=date(2026, 12, 21)
+    )
+    assert mode == "sample"
+    assert len(candidates) == 1
+    assert candidates[0].kind == "local"
+    assert candidates[0].key == "sample:sample.mp4"
+    assert pipeline._state_mode(settings, candidates[0], {}) is False
+
+
+def test_dry_run_uses_bundled_sample_when_stock_candidates_are_empty(settings, monkeypatch):
+    monkeypatch.setattr(pipeline.instagram_mod, "instagram_candidates", lambda *a, **k: [])
+    monkeypatch.setattr(pipeline, "stock_candidates", lambda *a, **k: [])
+    candidates, mode = pipeline.resolve_candidates(
+        settings, "stock", None, _seen(settings), env={}, day=date(2026, 12, 21)
+    )
+    assert mode == "sample"
+    assert candidates[0].key == "sample:sample.mp4"
+
+
+def test_real_run_with_no_live_sources_still_fails_clearly(settings, monkeypatch):
+    real = dataclasses.replace(settings, dry_run=False)
+    monkeypatch.setattr(pipeline.instagram_mod, "instagram_candidates", lambda *a, **k: [])
+
+    def no_stock_keys(*a, **k):
+        raise pipeline.StockError(
+            "Auto mode needs PEXELS_API_KEY and/or PIXABAY_API_KEY when the queue is empty."
+        )
+
+    monkeypatch.setattr(pipeline, "stock_candidates", no_stock_keys)
+
+    with pytest.raises(pipeline.PipelineError, match="PEXELS_API_KEY"):
+        pipeline.resolve_candidates(
+            real, "instagram", None, _seen(real), env={}, day=date(2026, 12, 21)
+        )
 
 
 def test_instagram_is_the_default_source_mode():
