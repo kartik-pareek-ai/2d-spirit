@@ -1,0 +1,7 @@
+name = "ig-profile-relay"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# Deploy with: npx wrangler deploy
+# Set secrets with: npx wrangler secret put RELAY_TOKEN
+# (optional; must match VTA_RELAY_TOKEN in GitHub Actions if set)

@@ -18,6 +18,8 @@ import tempfile
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
+import re
+
 from .acquire import SourceItem, _ytdlp_common, queue_seen_key, sanitize_text
 
 log = logging.getLogger("vta.instagram")
@@ -528,6 +530,152 @@ def _fetch_reels(username, pk, cookies, limit, timeout):
     return deduped[:limit]
 
 
+def _listing_relay(env):
+    """Return the configured listing relay name (default: none)."""
+    return str((env or {}).get("VTA_LISTING_RELAY", "none") or "none").strip().lower()
+
+
+def _relay_fetch_cloudflare(username, env, cookies):
+    """Fetch profile info via a Cloudflare Worker relay. Returns (pk, medias, error)."""
+    base = str(
+        (env or {}).get("VTA_RELAY_URL")
+        or (env or {}).get("CLOUDFLARE_RELAY_URL")
+        or ""
+    ).strip()
+    if not base:
+        return None, None, "cloudflare relay skipped: VTA_RELAY_URL not set"
+    cookie_header = _cookie_header(cookies)
+    if not cookie_header:
+        return None, None, "cloudflare relay skipped: no cookies"
+    headers = {"Cookie": cookie_header}
+    token = str((env or {}).get("VTA_RELAY_TOKEN") or "").strip()
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    try:
+        resp = _http_get(
+            base.rstrip("/") + "/profile",
+            params={"username": username},
+            headers=headers,
+            timeout=30,
+        )
+    except Exception as exc:
+        return None, None, f"cloudflare relay error: {exc}"
+    if getattr(resp, "status_code", 0) != 200:
+        body = (getattr(resp, "text", "") or "")[:120]
+        return None, None, f"cloudflare relay HTTP {resp.status_code}: {body}"
+    try:
+        pk, medias = _extract_user_and_edges(resp.json())
+    except Exception as exc:
+        return None, None, f"cloudflare relay parse error: {exc}"
+    if not pk and not medias:
+        return None, None, "cloudflare relay returned no profile"
+    return pk, medias, ""
+
+
+def _firecrawl_scrape(url, api_key, timeout=60):
+    """Scrape one URL via Firecrawl. Returns (text, error)."""
+    try:
+        resp = requests.post(
+            "https://api.firecrawl.dev/v1/scrape",
+            headers={
+                "Authorization": "Bearer " + api_key,
+                "Content-Type": "application/json",
+            },
+            json={"url": url, "formats": ["html", "markdown"], "proxy": "stealth", "waitFor": 1000},
+            timeout=timeout,
+        )
+    except Exception as exc:
+        return None, f"firecrawl request error: {exc}"
+    if resp.status_code != 200:
+        return None, f"firecrawl HTTP {resp.status_code}: {(resp.text or '')[:120]}"
+    try:
+        data = resp.json()
+    except Exception:
+        return resp.text, ""
+    content = ""
+    if isinstance(data, dict):
+        inner = data.get("data") if isinstance(data.get("data"), dict) else {}
+        content = (
+            (inner.get("markdown") if isinstance(inner, dict) else None)
+            or (inner.get("html") if isinstance(inner, dict) else None)
+            or (inner.get("rawHtml") if isinstance(inner, dict) else None)
+            or ""
+        )
+    if not content:
+        content = resp.text or ""
+    return content, ""
+
+
+def _parse_profile_from_text(text):
+    """Try to extract (pk, medias) from a scraped page body."""
+    if not text:
+        return None, []
+    candidates = []
+    try:
+        candidates.append(json.loads(text))
+    except Exception:
+        pass
+    for match in re.finditer(
+        r'<script[^>]*type="application/json"[^>]*>(.*?)</script>', text, re.S | re.I
+    ):
+        try:
+            candidates.append(json.loads(match.group(1)))
+        except Exception:
+            continue
+    match = re.search(r'window\._sharedData\s*=\s*(\{.*?\})\s*;', text, re.S)
+    if match:
+        try:
+            candidates.append(json.loads(match.group(1)))
+        except Exception:
+            pass
+    for match in re.finditer(r'(\{.*\})', text, re.S):
+        chunk = match.group(1)
+        if len(chunk) < 80:
+            continue
+        try:
+            candidates.append(json.loads(chunk))
+        except Exception:
+            continue
+        break
+    for obj in candidates:
+        pk, medias = _extract_user_and_edges(obj)
+        if pk or medias:
+            return pk, medias
+    return None, []
+
+
+def _relay_fetch_firecrawl(username, env):
+    """Fetch profile info via Firecrawl scrape. Returns (pk, medias, error)."""
+    api_key = str((env or {}).get("FIRECRAWL_API_KEY") or "").strip()
+    if not api_key:
+        return None, None, "firecrawl relay skipped: FIRECRAWL_API_KEY not set"
+    urls = [
+        f"https://www.instagram.com/{username}/?__a=1&__d=dis",
+        f"https://www.instagram.com/{username}/",
+    ]
+    last_error = ""
+    for target_url in urls:
+        content, err = _firecrawl_scrape(target_url, api_key, timeout=60)
+        if err:
+            last_error = err
+            continue
+        pk, medias = _parse_profile_from_text(content or "")
+        if pk or medias:
+            return pk, medias, ""
+        last_error = f"firecrawl: no profile parsed from {target_url}"
+    return None, None, last_error or "firecrawl: no profile"
+
+
+def _relay_profile_data(username, env, cookies):
+    """Dispatch to the configured relay. Returns (pk, medias, error)."""
+    relay = _listing_relay(env)
+    if relay == "cloudflare":
+        return _relay_fetch_cloudflare(username, env, cookies)
+    if relay == "firecrawl":
+        return _relay_fetch_firecrawl(username, env)
+    return None, None, ""
+
+
 def list_profile_reels(
     profile_url: str,
     *,
@@ -554,6 +702,30 @@ def list_profile_reels(
         _set_last_profile_listing_error(reason)
         probe_profile_endpoints(username, source_env, timeout=min(timeout, 30))
         return []
+
+    # Optional relay path (default off). Falls through to direct probe on failure.
+    relay = _listing_relay(source_env)
+    if relay in ("cloudflare", "firecrawl"):
+        pk, medias, err = _relay_profile_data(username, source_env, cookies)
+        if pk or medias:
+            reels = []
+            for media in (medias or []):
+                item = _media_to_source_item(
+                    media, username, f"https://www.instagram.com/{username}/"
+                )
+                if item is not None:
+                    reels.append(item)
+                    if len(reels) >= max(1, int(limit)):
+                        break
+            if reels:
+                log.info(
+                    "[IG_RELAY] using %s (pk=%s, reels=%d)", relay, pk, len(reels)
+                )
+                _set_last_profile_listing_error("")
+                return reels[: max(1, int(limit))]
+        if err:
+            log.warning("%s", err)
+            _set_last_profile_listing_error(err)
 
     try:
         probe = probe_profile_endpoints(username, source_env, timeout=min(timeout, 30))
@@ -656,7 +828,7 @@ def _reel_keys(reel: SourceItem) -> set[str]:
     }
 
 
-# Compatibility aliases for callers/tests using other names.
+# Compatibility aliases for tests or callers using other names.
 is_personal_reel = is_personal_video
 is_creator_made_clip = is_creator_made_video
 is_creator_made = is_creator_made_video

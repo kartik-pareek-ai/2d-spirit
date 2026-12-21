@@ -202,3 +202,34 @@ def test_backup_links_stay_in_candidates_after_profile_limit(monkeypatch):
     )
     assert [c.kind for c in candidates] == ["profile", "profile", "backup"]
     assert candidates[-1].key == queue_seen_key(backup)
+
+
+def test_listing_relay_default_none():
+    assert ig._listing_relay({}) == "none"
+    assert ig._listing_relay({"VTA_LISTING_RELAY": "  Cloudflare  "}) == "cloudflare"
+
+
+def test_relay_profile_data_none_returns_empty():
+    pk, medias, err = ig._relay_profile_data("user", {}, {"sessionid": "x"})
+    assert pk is None and medias is None and err == ""
+
+
+def test_cloudflare_relay_skips_without_url():
+    pk, medias, err = ig._relay_fetch_cloudflare("user", {}, {"sessionid": "x"})
+    assert pk is None and medias is None
+    assert "VTA_RELAY_URL not set" in err
+
+
+def test_firecrawl_relay_skips_without_key():
+    pk, medias, err = ig._relay_fetch_firecrawl("user", {})
+    assert pk is None and medias is None
+    assert "FIRECRAWL_API_KEY not set" in err
+
+
+def test_list_profile_reels_relay_falls_back_when_key_missing(monkeypatch):
+    monkeypatch.setattr(ig.requests, "get", _fake_get)
+    cookie_line = "# Netscape\n.instagram.com\tTRUE\t/\tTRUE\t0\tsessionid\tabc\n"
+    env = {"YTDLP_COOKIES": cookie_line, "VTA_LISTING_RELAY": "firecrawl"}
+    reels = ig.list_profile_reels("https://www.instagram.com/p/", env=env, limit=10)
+    # firecrawl skipped (no key) -> falls through to probe fake (200) -> reels
+    assert [r.source_id for r in reels] == ["1", "2"]
