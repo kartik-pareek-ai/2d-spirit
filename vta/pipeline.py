@@ -110,6 +110,15 @@ class RunResult:
         }
         if is_sample:
             report["sample"] = True
+        if self.mode == "backup":
+            try:
+                from . import instagram as _ig
+
+                listing_error = _ig.get_last_profile_listing_error()
+            except Exception:
+                listing_error = ""
+            if listing_error:
+                report["profile_listing_error"] = listing_error
         return report
 
 
