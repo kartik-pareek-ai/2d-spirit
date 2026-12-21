@@ -1,0 +1,112 @@
+name: Diagnose Instagram Listing
+on:
+  workflow_dispatch:
+    inputs:
+      username:
+        description: "Instagram username to test"
+        default: "instagram"
+        type: string
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install deps
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests instaloader==4.16.1
+      - name: Write cookies
+        env:
+          YTDLP_COOKIES_B64: ${{ secrets.YTDLP_COOKIES_B64 }}
+          YTDLP_COOKIES: ${{ secrets.YTDLP_COOKIES }}
+        run: |
+          python - <<'PY'
+          import base64, os, pathlib
+          b64=os.environ.get("YTDLP_COOKIES_B64","").strip()
+          raw=os.environ.get("YTDLP_COOKIES","")
+          data=None
+          if b64:
+              data=base64.b64decode(b64)
+          elif raw.strip():
+              data=raw.encode()
+          pathlib.Path("/tmp/cookies.txt").write_bytes(data or b"")
+          print("cookie bytes", len(data or b""))
+          print((data or b"")[:200])
+          PY
+      - name: Test instaloader + GraphQL
+        env:
+          USERNAME: ${{ github.event.inputs.username }}
+          INSTAGRAM_BUSINESS_ACCOUNT_ID: ${{ secrets.INSTAGRAM_BUSINESS_ACCOUNT_ID }}
+          INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
+          IG_GRAPH_API_VERSION: ${{ vars.IG_GRAPH_API_VERSION || 'v27.0' }}
+          IG_GRAPH_BASE_URL: ${{ vars.IG_GRAPH_BASE_URL || 'https://graph.facebook.com' }}
+        run: |
+          cat > /tmp/diag.py <<'PY'
+          import os, base64, re, json, requests, instaloader
+
+          username = os.environ["USERNAME"].strip().lstrip("@")
+          cookie_text = open("/tmp/cookies.txt","rb").read().decode("utf-8", "replace")
+          print("=== cookie lines ===")
+          print(cookie_text[:500])
+          cookies = {}
+          for line in cookie_text.splitlines():
+              line=line.strip()
+              if not line or line.startswith("#"):
+                  continue
+              parts=line.split("\t")
+              if len(parts)>=7:
+                  cookies[parts[5]] = parts[6]
+          print("parsed cookie names:", list(cookies.keys()))
+          L = instaloader.Instaloader()
+          if cookies:
+              L.context.load_session(username, cookies)
+          print("is_logged_in:", L.context.is_logged_in, "user_id:", L.context.user_id)
+          try:
+              p = instaloader.Profile.from_username(L.context, username)
+              print("profile pk:", p.userid, p.username, "media_count:", p.mediacount)
+          except Exception as e:
+              print("PROFILE ERR:", type(e).__name__, str(e)[:500])
+              p=None
+          try:
+              r = requests.get("https://www.instagram.com/api/v1/users/web_profile_info/", params={"username": username}, headers={"x-ig-app-id":"936619743392459","User-Agent":"Mozilla/5.0"}, cookies=cookies, timeout=30)
+              print("web_profile_info status:", r.status_code)
+              print(r.text[:500])
+          except Exception as e:
+              print("web_profile_info exc:", type(e).__name__, str(e)[:300])
+          if p is not None:
+              uid = p.userid
+              for doc_id in ["28971369649196954","7845543455542541"]:
+                  for vars_ in [
+                      {"data": {"page_size": 12, "include_feed_video": True, "target_user_id": str(uid)}},
+                      {"target_user_id": str(uid), "page_size": 12, "include_feed_video": True},
+                  ]:
+                      try:
+                          data = L.context.doc_id_graphql_query(doc_id, vars_, web_api=True, referer=f"https://www.instagram.com/{username}/")
+                          print("DOC", doc_id, "VARS", vars_, "OK")
+                          print(json.dumps(data)[:3000])
+                          break
+                      except Exception as e:
+                          print("DOC", doc_id, "VARS", vars_, "ERR:", type(e).__name__, str(e)[:400])
+                  else:
+                      continue
+                  break
+          ig_user_id = os.environ.get("INSTAGRAM_BUSINESS_ACCOUNT_ID","").strip()
+          token = os.environ.get("INSTAGRAM_ACCESS_TOKEN","").strip()
+          ver = os.environ.get("IG_GRAPH_API_VERSION","v27.0")
+          base = os.environ.get("IG_GRAPH_BASE_URL","https://graph.facebook.com").rstrip("/")
+          if not ver.startswith("v"): ver="v"+ver
+          if ig_user_id and token:
+              url = f"{base}/{ver}/{ig_user_id}"
+              params = {"fields": f"business_discovery.username({username}){{id,username,media_count,media{{id,caption,media_type,media_url,permalink,timestamp}}}}", "access_token": token}
+              try:
+                  r = requests.get(url, params=params, timeout=40)
+                  print("GRAPH status:", r.status_code)
+                  print(r.text[:4000])
+              except Exception as e:
+                  print("GRAPH exc:", type(e).__name__, str(e)[:300])
+          PY
+          python /tmp/diag.py
