@@ -149,7 +149,7 @@ def build_metadata(
         credits.append(source.credit)
     if source.page_url and source.kind == "stock":
         credits.append(source.page_url)
-    elif source.page_url and source.kind in ("queue", "backup"):
+    elif source.page_url and source.kind == "queue":
         credits.append(f"Source: {source.page_url}")
     credit_line = "\n".join(credits)
 
@@ -256,7 +256,7 @@ def upload_youtube(
             timeout=60,
         )
     except requests.RequestException as exc:
-        raise UploadError(f"YouTube resumable session request failed: {str(exc)[:200]}") from exc
+        raise UploadError(f"YouTube resumable session failed: {str(exc)[:200]}") from exc
     if session_response.status_code not in (200, 201):
         raise UploadError(
             f"YouTube resumable session failed (HTTP {session_response.status_code}): "
@@ -264,7 +264,7 @@ def upload_youtube(
         )
     upload_url = session_response.headers.get("Location") or session_response.headers.get("location")
     if not upload_url:
-        raise UploadError("YouTube resumable session response had no Location header")
+        raise UploadError("YouTube resumable session failed: no Location header")
 
     try:
         with video_path.open("rb") as handle:
@@ -281,15 +281,15 @@ def upload_youtube(
         raise UploadError(f"YouTube video upload failed: {str(exc)[:200]}") from exc
     if upload_response.status_code not in (200, 201):
         raise UploadError(
-            f"YouTube video upload failed (HTTP {upload_response.status_code}): "
-            f"{upload_response.text[:300]}"
+            f"YouTube resumable session failed (HTTP {upload_response.status_code}): "
+            f"{session_response.text[:300]}"
         )
     try:
         video_id = str(upload_response.json()["id"])
     except Exception as exc:
-        raise UploadError(f"YouTube upload response had no video id: {exc}") from exc
+        raise UploadError(f"YouTube upload response had no video id: {exc}")
     url = YOUTUBE_SHORTS_URL.format(video_id=video_id)
-    log.info("[UPLOAD] YouTube Short published: id=%s privacy=%s url=%s", video_id, privacy, url)
+    log.info("[UPLOAD] YouTube Short published: id=%s privacy=%s url=%s", video_id, url)
     return UploadResult(
         platform="youtube",
         status="uploaded",
@@ -309,7 +309,7 @@ def _graph_base(env: Mapping[str, str] | None) -> tuple[str, str]:
 
 
 def _poll_settings(env: Mapping[str, str] | None) -> tuple[int, float]:
-    attempts = max(1, int(_get_env(env, "IG_POLL_ATTEMPTS", "30") or "30"))
+    attempts = max(1, int(_get_env(env, "IG_POLL_INTERVAL", "10") or "10"))
     interval = max(0.0, float(_get_env(env, "IG_POLL_INTERVAL", "10") or "10"))
     return attempts, interval
 
@@ -364,7 +364,7 @@ def upload_instagram(
         raise UploadError(f"Instagram container request failed: {str(exc)[:200]}") from exc
     if create_response.status_code != 200:
         raise UploadError(
-            f"Instagram container create failed (HTTP {create_response.status_code}): "
+            f"Instagram container request failed (HTTP {create_response.status_code}): "
             f"{create_response.text[:300]}"
         )
     try:
@@ -377,7 +377,7 @@ def upload_instagram(
     for attempt in range(1, attempts + 1):
         try:
             status_response = requests.get(
-                f"{base}/{creation_id}",
+                f"{base}/{ig_user_id}/media/{creation_id}",
                 headers=auth_headers,
                 params={"fields": "status_code,status"},
                 timeout=40,
@@ -390,7 +390,7 @@ def upload_instagram(
         if status_response.status_code != 200:
             raise UploadError(
                 f"Instagram status poll failed (HTTP {status_response.status_code}): "
-                f"{status_response.text[:300]}"
+                f"{session_response.text[:300]}"
             )
         payload = status_response.json()
         status = str(payload.get("status_code") or "").upper()
@@ -496,7 +496,7 @@ def upload_all(
                     "(provided automatically by GitHub Actions)"
                 )
             store = release_store_factory(token, repo)
-            asset = store.create_and_upload(video_path)
+            store.create_and_upload(video_path)
             log.info("Using temporary public asset URL for Instagram (will be deleted after upload)")
             results.append(upload_instagram(video_path, metadata, asset.public_url, settings, env))
         except Exception as exc:
@@ -504,7 +504,7 @@ def upload_all(
             # Asset URLs are public by design, but keep logs short.
             if "releases/download" in base_message:
                 base_message = "temporary release asset request failed"
-            message = f"Instagram upload failed: {base_message}"
+            message = f"Instagram upload failed: {exc}"
             log.error("%s", message)
             errors.append(message)
             results.append(

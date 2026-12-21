@@ -117,7 +117,7 @@ def test_fetch_pixabay_error_does_not_leak_api_key():
     assert "https://pixabay.com/api/videos/" in message
 
 
-def test_backup_metadata_includes_source_url_credit():
+def test_backup_metadata_credit_without_source_link():
     backup = SourceItem(
         key="url:1",
         kind="backup",
@@ -126,5 +126,9 @@ def test_backup_metadata_includes_source_url_credit():
         credit="Credit: @twistverse.studio",
     )
     meta = build_metadata(backup, "Original", 15.0)
-    assert "Source: https://www.instagram.com/twistverse.studio/reel/abc/" in meta.description
-    assert "Source: https://www.instagram.com/twistverse.studio/reel/abc/" in meta.caption
+    assert "Credit: @twistverse.studio" in meta.description
+    assert "Credit: @twistverse.studio" in meta.caption
+    assert "Source:" not in meta.description
+    assert "Source:" not in meta.caption
+    assert "instagram.com" not in meta.description
+    assert "instagram.com" not in meta.caption
