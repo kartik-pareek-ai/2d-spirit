@@ -24,6 +24,16 @@ log = logging.getLogger("vta.instagram")
 MAX_REEL_SECONDS = 60.0
 
 
+def _profile_username(profile_url: str) -> str:
+    """Extract the username from an Instagram profile URL."""
+    from urllib.parse import urlsplit
+
+    path = urlsplit(str(profile_url or "")).path.strip("/")
+    if not path:
+        return ""
+    return path.split("/")[0].strip("@")
+
+
 def load_profile_links(path: str | Path | None) -> list[str]:
     """Read profile URLs from a text file, ignoring blanks/comments."""
     if not path:
@@ -156,8 +166,10 @@ def list_profile_reels(
                 or entry.get("description")
                 or ""
             ).strip()
+            description = str(entry.get("description") or entry.get("fulltitle") or title or "").strip()
             duration = _duration(entry.get("duration"))
             reel_id = str(entry.get("id") or "").strip()
+            username = _profile_username(profile_url)
             reels.append(
                 SourceItem(
                     key=instagram_seen_key(url, title),
@@ -165,7 +177,9 @@ def list_profile_reels(
                     url=url,
                     page_url=url,
                     download_url=url,
-                    credit=f"Instagram profile: {profile_url}",
+                    credit=f"Credit: @{username}" if username else "Credit: Instagram profile",
+                    title=title,
+                    description=description,
                     query="instagram profile",
                     source_id=reel_id or url,
                     label=title or profile_url,
@@ -273,7 +287,7 @@ def instagram_candidates(
                 url=url,
                 page_url=url,
                 download_url=url,
-                credit="Instagram backup link",
+                credit="Credit: Instagram backup link",
                 query="instagram backup",
                 source_id=url,
                 label=url,
