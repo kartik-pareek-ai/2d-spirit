@@ -13,4 +13,6 @@ from .instagram import (
     profile_candidates,
     profile_seen_key,
     stable_source_id,
+    is_personal_video,
+    is_creator_made_video,
 )
