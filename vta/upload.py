@@ -149,7 +149,7 @@ def build_metadata(
         credits.append(source.credit)
     if source.page_url and source.kind == "stock":
         credits.append(source.page_url)
-    elif source.page_url and source.kind in ("queue", "backup"):
+    elif source.page_url and source.kind == "queue":
         credits.append(f"Source: {source.page_url}")
     credit_line = "\n".join(credits)
 
@@ -281,7 +281,7 @@ def upload_youtube(
         raise UploadError(f"YouTube video upload failed: {str(exc)[:200]}") from exc
     if upload_response.status_code not in (200, 201):
         raise UploadError(
-            f"YouTube video upload failed (HTTP {upload_response.status_code}): "
+            f"YouTube resumable session failed (HTTP {upload_response.status_code}): "
             f"{upload_response.text[:300]}"
         )
     try:
