@@ -20,6 +20,7 @@ jobs:
           cat .apply/part* > /tmp/changes.patch
           test "$(sha256sum /tmp/changes.patch | cut -d' ' -f1)" = "98375bad116988bf894e0bec128851033398dbfeed5359398a5edc7b8e2a5120"
           git apply --whitespace=nowarn /tmp/changes.patch
+          git checkout -- .github/workflows/daily-video.yml
           rm -f vta/audio_window.py tests/test_audio_window.py tests/test_acquire_window.py
           rm -rf .apply
           rm -f .github/workflows/apply-patch.yml
