@@ -1,9 +1,9 @@
-name: Diagnose IG2
+name: Diagnose Mobile
 on:
   workflow_dispatch:
     inputs:
       username:
-        default: "instagram"
+        default: "twistverse.studio"
         type: string
 jobs:
   d:
@@ -29,11 +29,9 @@ jobs:
       - name: Probe
         env:
           USERNAME: ${{ github.event.inputs.username }}
-          INSTAGRAM_BUSINESS_ACCOUNT_ID: ${{ secrets.INSTAGRAM_BUSINESS_ACCOUNT_ID }}
-          INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
         run: |
           python - <<'PY'
-          import os, requests
+          import os, urllib.request, json
           u=os.environ["USERNAME"].strip().lstrip("@")
           cookies={}
           for line in open("/tmp/c.txt"):
@@ -41,30 +39,25 @@ jobs:
               if not line or line.startswith("#"): continue
               p=line.split("\t")
               if len(p)>=7: cookies[p[5]]=p[6]
-          print("cookies", list(cookies.keys()))
-          ua_web="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36"
-          ua_mobile="Instagram 275.0.0.27.98 Android (33/13; 420dpi; 1080x2400; samsung; SM-G991B; o1s; exynos2100; en_US; 458229258)"
-          # topsearch
+          cookie_hdr="; ".join(f"{k}={v}" for k,v in cookies.items())
+          ua="Instagram 275.0.0.27.98 Android (33/13; 420dpi; 1080x2400; samsung; SM-G991B; o1s; exynos2100; en_US; 458229258)"
+          url=f"https://i.instagram.com/api/v1/users/{u}/usernameinfo/"
+          req=urllib.request.Request(url, headers={"User-Agent":ua, "Cookie":cookie_hdr})
           try:
-            r=requests.get("https://www.instagram.com/web/search/topsearch/", params={"query":u}, headers={"User-Agent":ua_web,"x-ig-app-id":"936619743392459"}, cookies=cookies, timeout=30)
-            print("topsearch", r.status_code, r.text[:300])
-          except Exception as e: print("topsearch err", type(e).__name__, str(e)[:200])
-          # mobile usernameinfo
+            with urllib.request.urlopen(req, timeout=30) as r:
+              body=r.read().decode()
+              print("mobile status", r.status)
+              print(body[:500])
+          except Exception as e:
+            print("mobile err", type(e).__name__, str(e)[:300])
+          # also topsearch
+          url2="https://www.instagram.com/web/search/topsearch/?query="+u
+          req2=urllib.request.Request(url2, headers={"User-Agent":"Mozilla/5.0", "x-ig-app-id":"936619743392459", "Cookie":cookie_hdr})
           try:
-            r=requests.get(f"https://i.instagram.com/api/v1/users/{u}/usernameinfo/", headers={"User-Agent":ua_mobile}, cookies=cookies, timeout=30)
-            print("mobile", r.status_code, r.text[:300])
-          except Exception as e: print("mobile err", type(e).__name__, str(e)[:200])
-          # Graph me
-          tok=os.environ.get("INSTAGRAM_ACCESS_TOKEN","").strip()
-          try:
-            r=requests.get("https://graph.facebook.com/v27.0/me", params={"access_token":tok}, timeout=30)
-            print("graph me", r.status_code, r.text[:300])
-          except Exception as e: print("graph me err", type(e).__name__, str(e)[:200])
-          # Graph business discovery with simpler fields
-          igid=os.environ.get("INSTAGRAM_BUSINESS_ACCOUNT_ID","").strip()
-          if igid and tok:
-            try:
-              r=requests.get(f"https://graph.facebook.com/v27.0/{igid}", params={"fields":"instagram_business_account", "access_token":tok}, timeout=30)
-              print("graph acct", r.status_code, r.text[:300])
-            except Exception as e: print("graph acct err", type(e).__name__, str(e)[:200])
+            with urllib.request.urlopen(req2, timeout=30) as r:
+              body=r.read().decode()
+              print("topsearch status", r.status)
+              print(body[:300])
+          except Exception as e:
+            print("topsearch err", type(e).__name__, str(e)[:300])
           PY
