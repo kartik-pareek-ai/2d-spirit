@@ -225,6 +225,29 @@ def _queue_candidate(settings: Settings, *, log_prefix: str = "") -> SourceItem 
     )
 
 
+def _stock_fallback_candidates(
+    settings: Settings,
+    seen: SeenStore,
+    *,
+    day: date,
+    env: Mapping[str, str],
+) -> list[SourceItem]:
+    """Stock candidates for the tail of the fallback chain, or [] when unavailable."""
+    try:
+        candidates = stock_candidates(
+            seen.keys,
+            day=day,
+            max_candidates=max(3, settings.stock_attempts),
+            env=env,
+        )
+    except StockError as exc:
+        log.info("[SOURCE] Stock fallback unavailable: %s", exc)
+        return []
+    if not candidates:
+        return []
+    return candidates[: max(1, settings.stock_attempts)]
+
+
 def resolve_candidates(
     settings: Settings,
     source_mode: str,
@@ -278,14 +301,35 @@ def resolve_candidates(
             raise PipelineError(str(exc)) from exc
         if items:
             if source_mode == "backup" or all(item.kind == "backup" for item in items):
-                return items, "backup"
-            return items, "profile"
+                resolved_mode = "backup"
+            else:
+                resolved_mode = "profile"
+            candidates = list(items)
+            if source_mode in ("profile", "instagram", "backup"):
+                queue_fallback = _queue_candidate(settings, log_prefix="[SOURCE] ")
+                if (
+                    queue_fallback
+                    and queue_fallback.key not in seen.keys
+                    and all(c.key != queue_fallback.key for c in candidates)
+                ):
+                    log.info("[SOURCE] Added the queue link as fallback after Instagram sources")
+                    candidates.append(queue_fallback)
+            stock_fallbacks = _stock_fallback_candidates(settings, seen, day=day, env=env)
+            if stock_fallbacks:
+                log.info("[SOURCE] Added %d stock candidate(s) as final fallback", len(stock_fallbacks))
+                candidates.extend(stock_fallbacks)
+            return candidates, resolved_mode
         log.info("[SOURCE] no unseen Instagram sources; falling back to the next source")
         if source_mode in ("profile", "instagram", "backup"):
             fallback = _queue_candidate(settings, log_prefix="[SOURCE] ")
             if fallback:
                 log.info("[SOURCE] using the first queue link instead")
-                return [fallback], "queue"
+                candidates = [fallback]
+                stock_fallbacks = _stock_fallback_candidates(settings, seen, day=day, env=env)
+                if stock_fallbacks:
+                    log.info("[SOURCE] Added %d stock candidate(s) as final fallback", len(stock_fallbacks))
+                    candidates.extend(stock_fallbacks)
+                return candidates, "queue"
 
 
     # Stock auto mode (explicit "stock", or queue empty in "auto").
@@ -472,7 +516,7 @@ def run_pipeline(
         raise PipelineError("no sources available")
 
     failures: list[str] = []
-    for candidate in candidates:
+    for index, candidate in enumerate(candidates):
         state_mode = _state_mode(settings, candidate, source_env)
         try:
             result = _process_candidate(
@@ -509,8 +553,11 @@ def run_pipeline(
             log.error("Source failed: %s", message)
             if candidate.kind == "queue":
                 log.error("Queue link kept at the head of the queue for the next run")
-                raise PipelineError(message, state_dirty=False) from exc
-            log.warning("Trying the next stock candidate (%d failed so far)", len(failures))
+                if index + 1 >= len(candidates):
+                    raise PipelineError(message, state_dirty=False) from exc
+                log.warning("Trying the next fallback source after the failed queue link")
+                continue
+            log.warning("Trying the next candidate (%d failed so far)", len(failures))
             continue
 
         if state_mode:
