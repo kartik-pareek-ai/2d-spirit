@@ -9,7 +9,7 @@ from typing import Any, Callable, Iterable, Mapping
 
 import requests
 
-from .acquire import SourceItem
+from .acquire import SourceItem, sanitize_text
 
 log = logging.getLogger("vta.stock")
 
@@ -172,7 +172,7 @@ def parse_pixabay(payload: Mapping[str, Any] | Any, query: str) -> list[SourceIt
             continue
         author = str(hit.get("user") or "unknown").strip()
         page_url = str(hit.get("pageURL") or "").strip()
-        if not page_url and hit.get("picture_id"):
+        if not page_url:
             page_url = f"https://pixabay.com/videos/id-{video_id}/"
         results.append(
             SourceItem(
@@ -204,20 +204,23 @@ def fetch_pexels(
     http_get: Callable[..., Any] = requests.get,
     timeout: int = 25,
 ) -> list[SourceItem]:
-    response = http_get(
-        PEXELS_SEARCH_URL,
-        headers={"Authorization": api_key, "User-Agent": USER_AGENT},
-        params={
-            "query": query,
-            "orientation": "portrait",
-            "size": "medium",
-            "per_page": per_page,
-            "page": page,
-        },
-        timeout=timeout,
-    )
+    try:
+        response = http_get(
+            PEXELS_SEARCH_URL,
+            headers={"Authorization": api_key, "User-Agent": USER_AGENT},
+            params={
+                "query": query,
+                "orientation": "portrait",
+                "size": "medium",
+                "per_page": per_page,
+                "page": page,
+            },
+            timeout=timeout,
+        )
+    except requests.RequestException as exc:
+        raise StockError(f"Pexels request failed: {sanitize_text(exc)}") from None
     if getattr(response, "status_code", 500) != 200:
-        body = str(getattr(response, "text", ""))[:180]
+        body = sanitize_text(getattr(response, "text", ""))[:180]
         raise StockError(f"Pexels HTTP {getattr(response, 'status_code', '?')}: {body}")
     try:
         payload = response.json()
@@ -235,22 +238,25 @@ def fetch_pixabay(
     http_get: Callable[..., Any] = requests.get,
     timeout: int = 25,
 ) -> list[SourceItem]:
-    response = http_get(
-        PIXABAY_VIDEOS_URL,
-        params={
-            "key": api_key,
-            "q": query,
-            "video_type": "film",
-            "per_page": per_page,
-            "page": page,
-            "safesearch": "true",
-            "order": "popular",
-        },
-        headers={"User-Agent": USER_AGENT},
-        timeout=timeout,
-    )
+    try:
+        response = http_get(
+            PIXABAY_VIDEOS_URL,
+            params={
+                "key": api_key,
+                "q": query,
+                "video_type": "film",
+                "per_page": per_page,
+                "page": page,
+                "safesearch": "true",
+                "order": "popular",
+            },
+            headers={"User-Agent": USER_AGENT},
+            timeout=timeout,
+        )
+    except requests.RequestException as exc:
+        raise StockError(f"Pixabay request failed: {sanitize_text(exc)}") from None
     if getattr(response, "status_code", 500) != 200:
-        body = str(getattr(response, "text", ""))[:180]
+        body = sanitize_text(getattr(response, "text", ""))[:180]
         raise StockError(f"Pixabay HTTP {getattr(response, 'status_code', '?')}: {body}")
     try:
         payload = response.json()
@@ -323,16 +329,18 @@ def stock_candidates(
                 collected.extend(found)
                 ok_calls += 1
             except Exception as exc:  # provider failure should not kill the run
-                errors.append(f"Pexels[{query}]: {exc}")
-                log.warning("Pexels search failed for %r: %s", query, exc)
+                error_text = sanitize_text(exc)
+                errors.append(f"Pexels[{query}]: {error_text}")
+                log.warning("Pexels search failed for %r: %s", query, error_text)
         if pixabay_key:
             try:
                 found = fetch_pixabay(pixabay_key, query, http_get=http_get)
                 collected.extend(found)
                 ok_calls += 1
             except Exception as exc:
-                errors.append(f"Pixabay[{query}]: {exc}")
-                log.warning("Pixabay search failed for %r: %s", query, exc)
+                error_text = sanitize_text(exc)
+                errors.append(f"Pixabay[{query}]: {error_text}")
+                log.warning("Pixabay search failed for %r: %s", query, error_text)
         if len(filter_candidates(collected, seen)) >= 8:
             break
 

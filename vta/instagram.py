@@ -17,7 +17,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
-from .acquire import SourceItem, _ytdlp_common, queue_seen_key
+from .acquire import SourceItem, _ytdlp_common, queue_seen_key, sanitize_text
 
 log = logging.getLogger("vta.instagram")
 
@@ -132,7 +132,7 @@ def list_profile_reels(
             log.warning(
                 "Could not list Instagram profile %s: %s",
                 profile_url,
-                (stderr or "yt-dlp failed")[-300:],
+                sanitize_text((stderr or "yt-dlp failed")[-300:]),
             )
             return []
 
@@ -215,6 +215,22 @@ def is_creator_made_video(text: str | None) -> bool:
     return not is_personal_video(text)
 
 
+def _reel_search_text(reel: SourceItem) -> str:
+    """All human text from a reel, so caption/metadata personal markers are seen."""
+    return " ".join(
+        part for part in (reel.title, reel.description, reel.label) if part
+    )
+
+
+def _reel_keys(reel: SourceItem) -> set[str]:
+    """Both seen-key forms for a reel URL, so profile and backup keys dedupe."""
+    return {
+        reel.key,
+        queue_seen_key(reel.url),
+        instagram_seen_key(reel.url),
+    }
+
+
 # Compatibility aliases for callers/tests using other names.
 is_personal_reel = is_personal_video
 is_creator_made_clip = is_creator_made_video
@@ -248,20 +264,24 @@ def instagram_candidates(
             log.warning("Could not read profile %s: %s", profile, exc)
             reels = []
 
-        fresh = [
-            reel
-            for reel in reels
-            if reel.key not in used and not is_personal_video(reel.label)
-        ]
+        fresh: list[SourceItem] = []
+        for reel in reels:
+            reel_keys = _reel_keys(reel)
+            if not reel_keys.isdisjoint(used):
+                continue
+            if is_personal_video(_reel_search_text(reel)):
+                continue
+            fresh.append(reel)
         if not fresh:
             continue
         # Randomise so we do not always take the latest reel.
         rng.shuffle(fresh)
 
         for reel in fresh:
-            if reel.key in used:
+            reel_keys = _reel_keys(reel)
+            if not reel_keys.isdisjoint(used):
                 continue
-            used.add(reel.key)
+            used.update(reel_keys)
             candidates.append(reel)
             if len(candidates) >= max_candidates:
                 break
@@ -277,9 +297,9 @@ def instagram_candidates(
         if not url:
             continue
         key = queue_seen_key(url)
-        if key in used:
+        if not {key, instagram_seen_key(url)}.isdisjoint(used):
             continue
-        used.add(key)
+        used.update({key, instagram_seen_key(url)})
         candidates.append(
             SourceItem(
                 key=key,
