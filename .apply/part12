@@ -1,0 +1,72 @@
++    )
++
++
+ def resolve_candidates(
+     settings: Settings,
+     source_mode: str,
+@@ -231,28 +251,13 @@ def resolve_candidates(
+         return [_local_source(sample, label="sample", key_prefix="sample")], "sample"
+ 
+     if source_mode in ("auto", "queue"):
+-        try:
+-            link = LinkQueue(settings.queue_file).peek()
+-        except QueueError as exc:
+-            raise PipelineError(f"cannot read queue: {exc}") from exc
+-        if link:
+-            return [
+-                SourceItem(
+-                    key=queue_seen_key(link),
+-                    kind="queue",
+-                    url=link,
+-                    page_url=link,
+-                    label=urlsplit(link).netloc or "viral link",
+-                    source_id="queue",
+-                )
+-            ], "queue"
+-        if source_mode == "queue":
+-            raise PipelineError(
+-                "queue is empty; add one http(s) link per line to queue/links.txt or use --source auto"
+-            )
++        item = _queue_candidate(settings)
++        if item:
++            return [item], "queue"
++        log.info("[SOURCE] queue/links.txt is empty; falling back to Instagram profiles")
+ 
+     # Instagram profile/backup mode (manual queue is already handled above).
+-    if source_mode in ("auto", "profile", "instagram", "backup"):
++    if source_mode in ("auto", "queue", "profile", "instagram", "backup"):
+         profiles = []
+         backups = []
+         if source_mode != "backup":
+@@ -273,10 +278,13 @@ def resolve_candidates(
+             raise PipelineError(str(exc)) from exc
+         if items:
+             return items, "profile" if source_mode != "backup" else "backup"
++        log.info("[SOURCE] no unseen Instagram sources; falling back to the next source")
+         if source_mode in ("profile", "instagram", "backup"):
+-            raise PipelineError(
+-                "no unseen Instagram profile or backup sources available"
+-            )
++            fallback = _queue_candidate(settings, log_prefix="[SOURCE] ")
++            if fallback:
++                log.info("[SOURCE] using the first queue link instead")
++                return [fallback], "queue"
++
+ 
+     # Stock auto mode (explicit "stock", or queue empty in "auto").
+     try:
+@@ -549,8 +557,12 @@ def _build_parser() -> argparse.ArgumentParser:
+     parser.add_argument(
+         "--source",
+         choices=list(SUPPORTED_SOURCES),
+-        default="auto",
+-        help="auto = queue if not empty, else stock; queue; stock; local (needs --input); sample",
++        default="instagram",
++        help=(
++            "instagram = random unseen profile reel, then queue, then stock; "
++            "auto = queue first, then profiles, then stock; queue; stock; "
++            "local (needs --input); sample"
++        ),
+     )
+     parser.add_argument("--input", help="local video file for --source local")
+     parser.add_argument("--out-dir", help="directory for anime.mp4 and report.json (default: dist/)")
