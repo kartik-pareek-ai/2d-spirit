@@ -1,0 +1,4 @@
+# Backup Instagram reel links: one URL per line, blank lines and # comments ignored.
+# Used when no unseen reel can be taken from queue/profile_links.txt.
+# Example:
+# https://www.instagram.com/reel/XXXXXXXXXXX/
