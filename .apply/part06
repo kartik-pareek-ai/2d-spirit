@@ -55,3 +55,53 @@ index 30dd4ee..5fb0509 100644
  
  
  def test_quality_gate_rejects_missing_file(settings, tmp_path):
+diff --git a/tests/test_source_fallback.py b/tests/test_source_fallback.py
+new file mode 100644
+index 0000000..322cf0c
+--- /dev/null
++++ b/tests/test_source_fallback.py
+@@ -0,0 +1,71 @@
++"""Empty-queue fallback: the run never crashes on a queue that has no links."""
++
++from __future__ import annotations
++
++from datetime import date
++
++from vta import pipeline
++from vta.acquire import SourceItem
++from vta.seen import SeenStore
++
++
++def _profile_item() -> SourceItem:
++    return SourceItem(
++        key="ig:reel",
++        kind="profile",
++        url="https://www.instagram.com/reel/x/",
++        page_url="https://www.instagram.com/reel/x/",
++        label="reel",
++    )
++
++
++def _stock_item() -> SourceItem:
++    return SourceItem(
++        key="stock:clip",
++        kind="stock",
++        url="https://example.com/clip.mp4",
++        download_url="https://example.com/clip.mp4",
++        label="clip",
++    )
++
++
++def _seen(settings) -> SeenStore:
++    settings.seen_file.parent.mkdir(parents=True, exist_ok=True)
++    return SeenStore(settings.seen_file)
++
++
++def test_empty_queue_falls_back_to_instagram_profiles(settings, monkeypatch):
++    monkeypatch.setattr(
++        pipeline.instagram_mod, "instagram_candidates", lambda *a, **k: [_profile_item()]
++    )
++    candidates, mode = pipeline.resolve_candidates(
++        settings, "queue", None, _seen(settings), env={}, day=date(2026, 12, 21)
++    )
++    assert mode == "profile"
