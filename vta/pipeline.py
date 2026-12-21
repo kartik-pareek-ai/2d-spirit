@@ -36,6 +36,9 @@ from .upload import (
 
 log = logging.getLogger("vta.pipeline")
 
+# Last backup link that failed to download, for run reports.
+_last_failed_backup_link: str = ""
+
 SUPPORTED_SOURCES = (
     "auto",
     "queue",
@@ -71,6 +74,39 @@ class UploadFailedError(PipelineError):
         self.result = result
         self.outcome = outcome
         self.record = record
+
+
+def get_last_failed_backup_link() -> str:
+    return _last_failed_backup_link
+
+
+def _set_last_failed_backup_link(url: str) -> None:
+    global _last_failed_backup_link
+    _last_failed_backup_link = str(url or "").strip()
+
+
+def _disable_backup_link(path, url: str) -> None:
+    """Comment out a failed backup link so it is not retried."""
+    try:
+        file_path = Path(path)
+        if not file_path.is_file():
+            return
+        lines = file_path.read_text(encoding="utf-8").splitlines()
+        changed = False
+        new_lines = []
+        for line in lines:
+            if line.strip() == str(url).strip():
+                new_lines.append(f"# {str(url).strip()}")
+                changed = True
+            else:
+                new_lines.append(line)
+            
+        if changed:
+            file_path.write_text(
+                "\n".join(new_lines) + ("\n" if new_lines else ""), encoding="utf-8"
+            )
+    except Exception as exc:
+        log.warning("Could not disable failed backup link %s: %s", url, exc)
 
 
 @dataclass
@@ -137,6 +173,9 @@ class RunResult:
                     ],
                 }
                 report["instagram_probe"] = compact
+        failed_backup = get_last_failed_backup_link()
+        if failed_backup:
+            report["failed_backup_link"] = failed_backup
         return report
 
 
@@ -438,7 +477,6 @@ def _make_record(
 ) -> dict[str, Any]:
     return {
         "timestamp": _utc_now(),
-        "status": status,
         "mode": mode,
         "source": _source_for_log(source),
         "style": style,
@@ -562,6 +600,7 @@ def run_pipeline(
                 f"Real upload already recorded for IST date {today_ist.isoformat()}; "
                 "skipping run"
             )
+            log.info("[DAILY_GUARD] State unchanged (queue, seen.json, upload_log.jsonl).")
             log.info("[DAILY_GUARD] %s", message)
             raise DailyGuardSkip(message)
     require_media_tools(settings)
@@ -572,6 +611,7 @@ def run_pipeline(
     except ValueError as exc:
         raise PipelineError(str(exc)) from exc
 
+    _set_last_failed_backup_link("")
     candidates, mode = resolve_candidates(
         settings, source_mode, input_path, seen, env=source_env, day=run_day
     )
@@ -614,6 +654,10 @@ def run_pipeline(
             message = f"{candidate.key}: {exc}"
             failures.append(message)
             log.error("Source failed: %s", message)
+            if candidate.kind == "backup":
+                _disable_backup_link(settings.backup_links_file, candidate.url)
+                _set_last_failed_backup_link(candidate.url)
+                log.warning("Disabled failed backup link: %s", candidate.url)
             if candidate.kind == "queue":
                 log.error("Queue link kept at the head of the queue for the next run")
                 if index + 1 >= len(candidates):
@@ -670,6 +714,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--source",
         choices=list(SUPPORTED_SOURCES),
         default="instagram",
+        default="instagram",
         help=(
             "instagram = random unseen profile reel, then queue, then stock; "
             "auto = queue first, then profiles, then stock; queue; stock; "
@@ -691,7 +736,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = _build_parser().parse_args(argv)
+    parser = pipeline._build_parser() if False else None
     setup_logging(logging.DEBUG if args.verbose else logging.INFO)
     try:
         settings = Settings.from_env()
@@ -714,6 +759,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     except Exception as exc:
         state_dirty = bool(getattr(exc, "state_dirty", False))
+        log.error("Pipeline upload failed: %s", exc)
         log.error("PIPELINE FAILED: %s", exc)
         _write_github_output(
             args.github_output,

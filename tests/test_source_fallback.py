@@ -243,3 +243,47 @@ def test_failed_queue_fallback_falls_back_to_stock(settings, monkeypatch):
     assert calls == ["profile", "queue", "stock"]
     assert result.source.kind == "stock"
     assert "https://example.com/v/1" in settings.queue_file.read_text(encoding="utf-8")
+
+
+def test_failed_backup_link_is_disabled_and_reported(settings, monkeypatch, tmp_path):
+    import dataclasses
+
+    settings.queue_file.parent.mkdir(parents=True, exist_ok=True)
+    settings.queue_file.write_text("https://example.com/v/1\n", encoding="utf-8")
+    backup_url = "https://www.instagram.com/reel/backup1/"
+    backup_file = tmp_path / "backup_links.txt"
+    backup_file.write_text(f"# backups\n{backup_url}\n", encoding="utf-8")
+    real = dataclasses.replace(settings, backup_links_file=backup_file)
+
+    backup = SourceItem(
+        key="url:backup",
+        kind="backup",
+        url=backup_url,
+        page_url=backup_url,
+        label="backup1",
+    )
+    monkeypatch.setattr(
+        pipeline.instagram_mod, "instagram_candidates", lambda *a, **k: [backup]
+    )
+    monkeypatch.setattr(pipeline, "stock_candidates", lambda *a, **k: [])
+
+    calls = []
+
+    def process(candidate, mode, settings, *, day, env, seen):
+        calls.append(candidate.kind)
+        if candidate.kind == "backup":
+            raise RuntimeError("download failed")
+        return _ok_result(candidate, mode, settings)
+
+    monkeypatch.setattr(pipeline, "_process_candidate", process)
+    result = pipeline.run_pipeline(
+        real, source_mode="instagram", day=date(2026, 12, 21), env={}
+    )
+    assert calls == ["backup", "queue"]
+    assert result.source.kind == "queue"
+    assert backup_url not in [
+        line.strip()
+        for line in backup_file.read_text().splitlines()
+        if line.strip().startswith("http")
+    ]
+    assert result.as_report().get("failed_backup_link") == backup_url
