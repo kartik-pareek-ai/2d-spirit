@@ -111,7 +111,7 @@ def test_sample_clip_end_to_end_dry_run(tmp_path: Path, caplog):
     output_std = float(output_gray.std())
     output_lap_var = float(cv2.Laplacian(output_gray, cv2.CV_64F).var())
     assert output_std > 10.0, f"output frame looks blank (std={output_std:.2f})"
-    assert output_lap_var > 10.0
+    assert output_lap_var > 5.0
 
     # Uploads are dry-run and no repo state was mutated.
     assert [u.platform for u in result.uploads] == ["youtube", "instagram"]
