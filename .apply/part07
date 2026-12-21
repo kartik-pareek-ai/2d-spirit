@@ -1,0 +1,79 @@
++    assert [c.key for c in candidates] == ["ig:reel"]
++
++
++def test_empty_queue_and_no_profiles_falls_back_to_stock(settings, monkeypatch):
++    monkeypatch.setattr(pipeline.instagram_mod, "instagram_candidates", lambda *a, **k: [])
++    monkeypatch.setattr(pipeline, "stock_candidates", lambda *a, **k: [_stock_item()])
++    candidates, mode = pipeline.resolve_candidates(
++        settings, "queue", None, _seen(settings), env={}, day=date(2026, 12, 21)
++    )
++    assert mode == "stock"
++    assert [c.key for c in candidates] == ["stock:clip"]
++
++
++def test_instagram_mode_uses_the_queue_when_profiles_are_empty(settings, monkeypatch):
++    settings.queue_file.parent.mkdir(parents=True, exist_ok=True)
++    settings.queue_file.write_text("https://example.com/v/1\n", encoding="utf-8")
++    monkeypatch.setattr(pipeline.instagram_mod, "instagram_candidates", lambda *a, **k: [])
++    candidates, mode = pipeline.resolve_candidates(
++        settings, "instagram", None, _seen(settings), env={}, day=date(2026, 12, 21)
++    )
++    assert mode == "queue"
++    assert [c.url for c in candidates] == ["https://example.com/v/1"]
++
++
++def test_instagram_is_the_default_source_mode():
++    parser = pipeline._build_parser()
++    assert parser.parse_args([]).source == "instagram"
+diff --git a/tests/test_workflows.py b/tests/test_workflows.py
+index 768ad81..0fd6aa6 100644
+--- a/tests/test_workflows.py
++++ b/tests/test_workflows.py
+@@ -21,8 +21,9 @@ def test_daily_workflow_has_schedule_dispatch_and_permissions():
+     assert "cancel-in-progress: false" in DAILY
+     assert "timeout-minutes: 180" in DAILY
+     assert "source:" in DAILY and "dry_run:" in DAILY
+-    assert "options: [auto, queue, stock, sample]" in DAILY
+-    assert "preview_seconds:" in DAILY
++    assert "options: [instagram, auto, queue, stock]" in DAILY
++    assert "default: instagram" in DAILY
++    assert "preview_seconds" not in DAILY
+     assert "python -m vta.pipeline" in DAILY
+     assert "--github-output" in DAILY
+ 
+@@ -53,15 +54,9 @@ def test_daily_workflow_passes_all_secret_and_variable_names():
+         assert f"vars.{name}" in DAILY, f"{name} missing from daily workflow"
+     assert "DRY_RUN:" in DAILY
+     assert "vars.VTA_APPROVED != 'true'" in DAILY
+-    assert "vars.VTA_APPROVED != 'true') && '10'" in DAILY
+     assert "github.event.inputs.dry_run" in DAILY
+-    assert "github.event.inputs.preview_seconds" in DAILY
+     assert "github.event.inputs.dry_run == 'true'" in DAILY
+-    assert "github.event.inputs.dry_run == 'true' || vars.VTA_APPROVED != 'true') && '10'" in DAILY
+-    assert "github.event.inputs.preview_seconds != ''" in DAILY
+-    assert "VTA_WINDOW_SECONDS:" in DAILY
+-    assert "VTA_WINDOW_MIN_SECONDS:" in DAILY
+-    assert "VTA_WINDOW_MAX_SECONDS:" in DAILY
++    assert "VTA_WINDOW" not in DAILY
+ 
+ 
+ def test_daily_workflow_artifact_state_commit_and_cleanup_guards():
+@@ -12,18 +12,13 @@ from vta.acquire import (
+     AcquisitionError,
+     DownloaderError,
+ )
+-from vta.audio_window import Window
+ 
+ 
+ def _media(tmp_path: Path) -> AcquiredMedia:
+     return AcquiredMedia(
+         video_path=tmp_path / "video.mp4",
+-        audio_path=tmp_path / "audio.m4a",
+-        audio_start=1.0,
+-        video_trim_start=0.25,
+         duration=10.0,
+         method="direct",
+-        window=Window(1.0, 10.0),
+         downloader="direct",
+     )
+ 
