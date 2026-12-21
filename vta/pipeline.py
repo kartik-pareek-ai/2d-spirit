@@ -18,17 +18,9 @@ from .acquire import (
     acquire,
     queue_seen_key,
 )
-from .audio_window import extract_audio_window
 from .config import REPO_ROOT, Settings
 from .logging_utils import setup_logging
-from .media import (
-    GateResult,
-    QualityGateError,
-    mux_final,
-    preprocess_video,
-    quality_gate,
-    require_media_tools,
-)
+from .media import require_media_tools
 from .queue import LinkQueue, QueueError
 from .seen import SeenStore
 from .stock import StockError, stock_candidates
@@ -366,71 +358,24 @@ def _process_candidate(
     try:
         acquired = acquire(candidate, workdir, settings, env=env)
         log.info(
-            "Source ready: method=%s duration=%.2fs audio_start=%.2fs video_trim_start=%.2fs",
+            "Source ready: method=%s duration=%.2fs",
             acquired.method,
             acquired.duration,
-            acquired.audio_start,
-            acquired.video_trim_start,
         )
 
-        prepped = preprocess_video(
-            settings,
-            acquired.video_path,
-            workdir / "prepped.mp4",
-            trim_start=acquired.video_trim_start,
-            duration=acquired.duration,
-        )
+        # Repost as-is: no filtering, styling, animation or processing. Copy the
+        # downloaded source to the output path and upload it unchanged.
+        import shutil as _shutil
 
-        audio_wav = extract_audio_window(
-            settings.ffmpeg,
-            acquired.audio_path,
-            workdir / "original_audio_window.wav",
-            acquired.audio_start,
-            acquired.duration,
-        )
-
-        mux_final(
-            settings,
-            prepped,
-            audio_wav,
-            final_path,
-            duration=acquired.duration,
-        )
-        gate = quality_gate(settings, final_path, acquired.duration, workdir=workdir / "gate")
-        if not gate.ok:
-            log.warning("Quality gate failed on first pass: %s", "; ".join(gate.errors))
-            log.info("Retrying final mux once before giving up")
-            mux_final(
-                settings,
-                prepped,
-                audio_wav,
-                final_path,
-                duration=acquired.duration,
-            )
-            gate = quality_gate(
-                settings, final_path, acquired.duration, workdir=workdir / "gate_retry"
-            )
-        if not gate.ok:
-            final_path.unlink(missing_ok=True)
-            raise QualityGateError(
-                "quality gate failed after retry: " + "; ".join(gate.errors), gate
-            )
-        log.info(
-            "Quality gate passed: %dx%d %s/%s %.2fs faststart=%s audio=%.1fdB",
-            gate.info.get("width"),
-            gate.info.get("height"),
-            gate.info.get("video_codec"),
-            gate.info.get("audio_codec"),
-            gate.info.get("duration", 0.0),
-            gate.info.get("faststart"),
-            gate.info.get("audio_max_db") if gate.info.get("audio_max_db") is not None else -999.0,
-        )
+        final_path.parent.mkdir(parents=True, exist_ok=True)
+        _shutil.copyfile(acquired.video_path, final_path)
+        gate = None
 
         metadata = build_metadata(candidate, acquired.duration)
         outcome = upload_all(final_path, metadata, settings, env=env)
         effective_dry_run = not outcome.any_uploaded
         if not effective_dry_run:
-            # Real upload consumed the output; remove the built video and temp files.
+            # Real upload consumed the output; remove the local copy and temp files.
             final_path.unlink(missing_ok=True)
         record = _make_record(
             source=candidate,
