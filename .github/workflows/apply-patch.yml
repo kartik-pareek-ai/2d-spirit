@@ -23,6 +23,6 @@ jobs:
           rm -f vta/audio_window.py tests/test_audio_window.py tests/test_acquire_window.py
           rm -rf .apply
           rm -f .github/workflows/apply-patch.yml
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" add -A
-          git commit -m "fix: remove length cap and preview, add empty-queue fallback"
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "fix: remove length cap and preview, add empty-queue fallback"
           git push origin HEAD:fix/repost-source-fallback
