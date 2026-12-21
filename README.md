@@ -340,7 +340,7 @@ pip install -r requirements-dev.txt
 # Unit tests (fast)
 pytest -q -m "not e2e"
 
-# Real sample end-to-end, real ONNX model, dry-run uploads (~1-3 minutes)
+# Real sample end-to-end, dry-run uploads
 DRY_RUN=1 pytest -q -m e2e -s
 
 # CLI sample (writes dist/anime.mp4 and dist/report.json)
@@ -353,11 +353,9 @@ DRY_RUN=1 python3 -m vta.pipeline --source local --input /path/to/clip.mp4
 python3 -m vta.pipeline --source auto
 ```
 
-The E2E test uses `sample/sample.mp4`, downloads/verifies the real Hayao model
-(cached in `~/.cache/vta-models`), runs actual inference, muxes, runs the
-quality gate, checks ffprobe facts, checks audio correlation with the source,
-checks that anime frames differ from source frames, logs dry-run uploads, and
-checks that state and worker directories are untouched/removed.
+The E2E test uses `sample/sample.mp4`, copies it unchanged as `dist/anime.mp4`,
+checks ffprobe facts against the source, logs dry-run uploads, and checks that
+state and worker directories are untouched/removed.
 
 ## Environment variables (CLI / workflow)
 
@@ -366,7 +364,7 @@ checks that state and worker directories are untouched/removed.
 | `DRY_RUN` | `0` | `1` forces dry-run uploads and no state changes |
 | `VTA_FPS` | `24` | `24` or `30` |
 | `VTA_STOCK_ATTEMPTS` | `3` | Stock candidates tried per run |
-| `VTA_QUEUE_FILE`, `VTA_SEEN_FILE0, `VTA_UPLOAD_LOG_FILE` | repo paths | Override state paths (tests) |
+| `VTA_QUEUE_FILE`, `VTA_SEEN_FILE`, `VTA_UPLOAD_LOG_FILE` | repo paths | Override state paths (tests) |
 | `YTDLP_TIMEOUT` | `1800` | Per yt-dlp call timeout in seconds |
 | `IG_POLL_ATTEMPTS`, `IG_POLL_INTERVAL` | `30`, `10` | Instagram container polling |
 
@@ -378,9 +376,8 @@ checks that state and worker directories are untouched/removed.
   dedupe, quality gate (good clip, blank+silent clip, wrong format, 60 s+ clip,
   duration mismatch), upload dry-run/real request sequences with fake HTTP,
   release asset cleanup, pipeline state transitions and worker cleanup.
-- Real E2E on `sample/sample.mp4`: output is 1080x1920 H.264/AAC, faststart,
-  under 60 s, original audio correlation, output keeps the original look,
-  blank/silent checks pass, dry-run upload logs emitted, state untouched,
+- Real E2E on `sample/sample.mp4`: output is an unchanged copy of the source
+  (same codecs, size and duration), dry-run upload logs emitted, state untouched,
   worker directory removed.
 
 **Not verifiable without the real credentials (verify after adding secrets):**

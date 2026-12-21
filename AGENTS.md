@@ -14,7 +14,7 @@ Guidance for coding agents working in `kartik-pareek-ai/video-to-anime`.
 - Do not edit `state/upload_log.jsonl`, `state/seen.json` or `queue/links.txt`
   during tests; tests must use temp paths. `pytest` creates all fixtures under
   `tmp_path`.
-- Never remove the real-model E2E test or weaken its assertions to make CI pass.
+- Never remove the real sample E2E test or weaken its assertions to make CI pass.
 
 ## Git / PR workflow
 
@@ -59,15 +59,11 @@ Guidance for coding agents working in `kartik-pareek-ai/video-to-anime`.
   audio is never re-encoded.
 - **Dry-run keeps the whole file.** A dry run uploads nothing and leaves the
   complete original video in `dist/anime.mp4` for inspection.
-- **No queue crash.** `--source queue` with an empty queue logs a clear line and
-  falls back to Instagram profiles, then stock. `--source instagram` (the
-  default) tries profiles, then the queue, then stock.
-- **AnimeGANv3 inputs are NHWC** `[1, H, W, 3]` in `[-1, 1]`; both dimensions
-  must be multiples of 16. Lower-res attempts are 576x1024 and 448x768.
-  Existing anime attempts remain primary → same-style retry → next-style fallback.
-  CartoonGAN uses NCHW BGR in `[-1, 1]`; cartoon retries stay on that model at
-  lower resolutions and must never fall back to an anime model. All model files
-  are SHA-256 verified; a mismatch forces re-download.
+- **Fallback chain.** `--source instagram` (the default) tries unseen profile
+  reels, then `queue/backup_links.txt`, then the `queue/links.txt` head, then
+  stock. When every candidate in one stage fails to download, the next stage is
+  tried. A failed queue link stays at the queue head. `--source queue` with an
+  empty queue logs a clear line and falls back to Instagram profiles, then stock.
 - **Temporary public asset for Instagram** is a GitHub prerelease asset created
   in `GitHubReleaseStore.create_and_upload`; it must be deleted in a `finally`
   block even when publishing fails. Never leave a public release behind.
@@ -88,7 +84,6 @@ Guidance for coding agents working in `kartik-pareek-ai/video-to-anime`.
 | `vta/acquire.py` | `SourceItem`, `AcquiredMedia`, local/stock/queue acquisition, yt-dlp+POT, cobalt, direct chain |
 | `vta/stock.py` | Pexels/Pixabay parsing, fetch, filter, rank |
 | `vta/media.py` | ffprobe, preprocess, mux, quality gate, audio correlation |
-| `vta/animate.py` | `STYLES`, `pick_style_order`, `plan_animation_attempts`, `ensure_model`, `AnimeStylizer`, `CartoonStylizer`, `animate_with_fallback` |
 | `vta/upload.py` | Metadata, YouTube resumable, Instagram Reels, `upload_all`, dry-run |
 | `vta/release_store.py` | Temporary GitHub release asset create/upload/delete |
 | `vta/pipeline.py` | `run_pipeline`, state transitions, CLI |
@@ -100,20 +95,15 @@ Guidance for coding agents working in `kartik-pareek-ai/video-to-anime`.
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
 
-# Fast unit tests (87 tests, no network, ~5 s)
+# Fast unit tests, no network
 pytest -q -m "not e2e"
 
-# Real end-to-end sample, real AnimeGANv3 ONNX, dry-run uploads (~1-3 min)
+# Real sample end-to-end, dry-run uploads
 DRY_RUN=1 pytest -q -m e2e -s
 
 # Full CI equivalent
 DRY_RUN=1 pytest -q
 ```
-
-Model cache: `~/.cache/vta-models` (override with `VTA_MODELS_DIR`). CI caches
-this path with key `vta-models-v1-<os>-<hashFiles('vta/animate.py')>`. Bump the
-key prefix after adding/removing model files. On a fresh machine with network
-access, the E2E test downloads and checksum-verifies the Hayao model.
 
 ## CI and daily workflow
 
@@ -124,7 +114,7 @@ access, the E2E test downloads and checksum-verifies the Hayao model.
   IST next day) and `workflow_dispatch` (`source`:
   instagram/auto/queue/stock, default instagram; `dry_run`: false/true).
   `VTA_APPROVED != 'true'` forces dry-run. Builds the bgutil POT provider tag `2.0.2` in script mode, sets
-  `POT_SERVER_HOME`, caches models, runs `python3 -m vta.pipeline`, uploads the
+  `POT_SERVER_HOME`, runs `python3 -m vta.pipeline`, uploads the
   dry-run artifact when `dry_run=1`, commits the three state files when
   `state_dirty=1`, and deletes `build/`, `tools/`, `dist/` at the end.
 - Required workflow permissions: `contents: write` for state push and release
@@ -156,9 +146,6 @@ When adding a secret, env var or repo variable, update **all** of:
 
 ## Common changes
 
-- **New anime style:** add a `StyleSpec` with filename/URL/SHA-256 to `STYLES`
-  in `vta/animate.py`, append to `STYLE_ORDER`, update `README.md` model table
-  and tests. Do not hardcode host-specific download logic elsewhere.
 - **Change source fallback order:** edit `resolve_candidates()` in
   `vta/pipeline.py` and update `tests/test_source_fallback.py`.
 - **Change stock ranking:** edit `_file_rank`/`_candidate_rank` in
@@ -173,7 +160,7 @@ When adding a secret, env var or repo variable, update **all** of:
 
 - [ ] Branch name is `feat/...`, `fix/...`, or `chore/...`
 - [ ] `pytest -q -m "not e2e"` passes locally
-- [ ] `pytest -q -m e2e -s` passes locally for media/animation/pipeline changes
+- [ ] `pytest -q -m e2e -s` passes locally for media/pipeline changes
 - [ ] CI is green on the PR
 - [ ] README/AGENTS updated if behavior, secrets or setup changed
 - [ ] No secrets, cookies, videos, build artifacts or temp files staged
