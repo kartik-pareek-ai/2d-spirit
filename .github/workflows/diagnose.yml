@@ -1,22 +1,18 @@
-name: Diagnose Instagram Listing
+name: Diagnose IG2
 on:
   workflow_dispatch:
     inputs:
       username:
-        description: "Instagram username to test"
         default: "instagram"
         type: string
 jobs:
-  diagnose:
+  d:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install deps
-        run: pip install requests
       - name: Write cookies
         env:
           YTDLP_COOKIES_B64: ${{ secrets.YTDLP_COOKIES_B64 }}
@@ -27,64 +23,48 @@ jobs:
           b64=os.environ.get("YTDLP_COOKIES_B64","").strip()
           raw=os.environ.get("YTDLP_COOKIES","")
           data=base64.b64decode(b64) if b64 else (raw.encode() if raw.strip() else b"")
-          pathlib.Path("/tmp/cookies.txt").write_bytes(data)
-          print("cookie bytes", len(data))
+          pathlib.Path("/tmp/c.txt").write_bytes(data)
+          print("bytes", len(data))
           PY
-      - name: Probe endpoints
+      - name: Probe
         env:
           USERNAME: ${{ github.event.inputs.username }}
+          INSTAGRAM_BUSINESS_ACCOUNT_ID: ${{ secrets.INSTAGRAM_BUSINESS_ACCOUNT_ID }}
+          INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
         run: |
-          cat > /tmp/diag2.py <<'PY'
-          import os, json, time, requests
-          username = os.environ["USERNAME"].strip().lstrip("@")
-          cookie_text = open("/tmp/cookies.txt").read()
-          cookies = {}
-          for line in cookie_text.splitlines():
+          python - <<'PY'
+          import os, requests
+          u=os.environ["USERNAME"].strip().lstrip("@")
+          cookies={}
+          for line in open("/tmp/c.txt"):
               line=line.strip()
               if not line or line.startswith("#"): continue
-              parts=line.split("\t")
-              if len(parts)>=7: cookies[parts[5]] = parts[6]
-          print("cookies:", list(cookies.keys()))
-          ua_web = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36"
-          ua_mobile = "Instagram 275.0.0.27.98 Android (33/13; 420dpi; 1080x2400; samsung; SM-G991B; o1s; exynos2100; en_US; 458229258)"
-          # 1. topsearch
+              p=line.split("\t")
+              if len(p)>=7: cookies[p[5]]=p[6]
+          print("cookies", list(cookies.keys()))
+          ua_web="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36"
+          ua_mobile="Instagram 275.0.0.27.98 Android (33/13; 420dpi; 1080x2400; samsung; SM-G991B; o1s; exynos2100; en_US; 458229258)"
+          # topsearch
           try:
-              r = requests.get("https://www.instagram.com/web/search/topsearch/", params={"query": username}, headers={"User-Agent": ua_web, "x-ig-app-id":"936619743392459"}, cookies=cookies, timeout=30)
-              print("topsearch status", r.status_code)
-              data = r.json() if r.headers.get("content-type","").startswith("application/json") else {}
-              users = data.get("users") or []
-              print("topsearch users:", [(u.get("user",{}).get("username"), u.get("user",{}).get("pk")) for u in users[:5]])
-              uid = None
-              for u in users:
-                  if u.get("user",{}).get("username","").lower() == username.lower():
-                      uid = u["user"].get("pk") or u["user"].get("id")
-                      break
-              if uid is None and users:
-                  uid = users[0].get("user",{}).get("pk") or users[0].get("user",{}).get("id")
-              print("resolved uid:", uid)
-          except Exception as e:
-              print("topsearch err", type(e).__name__, str(e)[:300])
-              uid=None
-          # 2. mobile usernameinfo
+            r=requests.get("https://www.instagram.com/web/search/topsearch/", params={"query":u}, headers={"User-Agent":ua_web,"x-ig-app-id":"936619743392459"}, cookies=cookies, timeout=30)
+            print("topsearch", r.status_code, r.text[:300])
+          except Exception as e: print("topsearch err", type(e).__name__, str(e)[:200])
+          # mobile usernameinfo
           try:
-              r = requests.get(f"https://i.instagram.com/api/v1/users/{username}/usernameinfo/", headers={"User-Agent": ua_mobile}, cookies=cookies, timeout=30)
-              print("mobile usernameinfo status", r.status_code)
-              print(r.text[:500])
-              if r.status_code==200:
-                  uid = r.json().get("user",{}).get("pk")
-                  print("mobile uid:", uid)
-          except Exception as e:
-              print("mobile err", type(e).__name__, str(e)[:300])
-          # 3. web_profile_info after delay
-          time.sleep(5)
+            r=requests.get(f"https://i.instagram.com/api/v1/users/{u}/usernameinfo/", headers={"User-Agent":ua_mobile}, cookies=cookies, timeout=30)
+            print("mobile", r.status_code, r.text[:300])
+          except Exception as e: print("mobile err", type(e).__name__, str(e)[:200])
+          # Graph me
+          tok=os.environ.get("INSTAGRAM_ACCESS_TOKEN","").strip()
           try:
-              r = requests.get("https://www.instagram.com/api/v1/users/web_profile_info/", params={"username": username}, headers={"User-Agent": ua_web, "x-ig-app-id":"936619743392459"}, cookies=cookies, timeout=30)
-              print("web_profile_info status", r.status_code)
-              print(r.text[:800])
-          except Exception as e:
-              print("web_profile_info err", type(e).__name__, str(e)[:300])
-          # 4. if uid, reels doc_id via requests (instaloader not installed? we can pip? no) skip
-          if uid:
-              print("UID_FOR_REELS", uid)
+            r=requests.get("https://graph.facebook.com/v27.0/me", params={"access_token":tok}, timeout=30)
+            print("graph me", r.status_code, r.text[:300])
+          except Exception as e: print("graph me err", type(e).__name__, str(e)[:200])
+          # Graph business discovery with simpler fields
+          igid=os.environ.get("INSTAGRAM_BUSINESS_ACCOUNT_ID","").strip()
+          if igid and tok:
+            try:
+              r=requests.get(f"https://graph.facebook.com/v27.0/{igid}", params={"fields":"instagram_business_account", "access_token":tok}, timeout=30)
+              print("graph acct", r.status_code, r.text[:300])
+            except Exception as e: print("graph acct err", type(e).__name__, str(e)[:200])
           PY
-          python /tmp/diag2.py
