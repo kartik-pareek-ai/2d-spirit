@@ -12,6 +12,7 @@ import base64
 import hashlib
 import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -124,9 +125,13 @@ def _safe_url(url: str) -> str:
         return "<unparseable-url>"
 
 
+def sanitize_text(text: Any) -> str:
+    """Strip query/fragment from every URL in a message so tokens never reach logs."""
+    return re.sub(r"https?://[^\s'\"<>]+", lambda m: _safe_url(m.group(0)), str(text))
+
+
 def _journal_transport_error(exc: Exception) -> str:
-    text = str(exc)
-    return text[:400]
+    return sanitize_text(exc)[:400]
 
 
 def _find_downloaded(workdir: Path, prefix: str) -> Path:
@@ -259,7 +264,7 @@ def _run_ytdlp(args: list[str], *, timeout: int) -> None:
     if completed.returncode != 0:
         stderr = completed.stderr.decode("utf-8", errors="replace").strip()
         stdout = completed.stdout.decode("utf-8", errors="replace").strip()
-        tail = (stderr or stdout)[-900:]
+        tail = sanitize_text((stderr or stdout)[-900:])
         raise DownloaderError(f"yt-dlp failed (exit {completed.returncode}): {tail}")
 
 
@@ -348,7 +353,7 @@ def _acquire_with_cobalt(
         raise DownloaderError(f"cobalt request failed: {_journal_transport_error(exc)}") from exc
     if response.status_code >= 400:
         raise DownloaderError(
-            f"cobalt HTTP {response.status_code}: {response.text[:300]}"
+            f"cobalt HTTP {response.status_code}: {sanitize_text(response.text[:300])}"
         )
     try:
         data = response.json()
