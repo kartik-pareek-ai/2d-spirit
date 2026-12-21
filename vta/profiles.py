@@ -2,7 +2,6 @@
 
 from .instagram import *  # noqa: F401,F403
 from .instagram import (
-    MAX_REEL_SECONDS,
     fetch_profile_reels,
     instagram_candidates,
     instagram_seen_key,

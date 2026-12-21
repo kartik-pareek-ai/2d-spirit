@@ -149,7 +149,7 @@ def build_metadata(
         credits.append(source.credit)
     if source.page_url and source.kind == "stock":
         credits.append(source.page_url)
-    elif source.page_url and source.kind == "queue":
+    elif source.page_url and source.kind in ("queue", "backup"):
         credits.append(f"Source: {source.page_url}")
     credit_line = "\n".join(credits)
 
