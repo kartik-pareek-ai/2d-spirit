@@ -112,8 +112,6 @@ def test_fetch_pixabay_error_does_not_leak_api_key():
 
     with pytest.raises(StockError) as excinfo:
         fetch_pixabay("SECRET_KEY", "autumn leaves", http_get=fake_get)
-    with pytest.raises(StockError) as excinfo:
-        fetch_pixabay("SECRET_KEY", "autumn leaves", http_get=fake_get)
     message = str(excinfo.value)
     assert "SECRET_KEY" not in message
     assert "https://pixabay.com/api/videos/" in message
