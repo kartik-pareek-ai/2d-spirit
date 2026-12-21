@@ -51,3 +51,32 @@
  
  ## License
  
+diff --git a/tests/test_acquire_chain.py b/tests/test_acquire_chain.py
+index cd4a17b..245e79d 100644
+--- a/tests/test_acquire_chain.py
++++ b/tests/test_acquire_chain.py
+@@ -12,18 +12,13 @@ from vta.acquire import (
+     AcquisitionError,
+     DownloaderError,
+ )
+-from vta.audio_window import Window
+ 
+ 
+ def _media(tmp_path: Path) -> AcquiredMedia:
+     return AcquiredMedia(
+         video_path=tmp_path / "video.mp4",
+-        audio_path=tmp_path / "audio.m4a",
+-        audio_start=1.0,
+-        video_trim_start=0.25,
+         duration=10.0,
+         method="direct",
+-        window=Window(1.0, 10.0),
+         downloader="direct",
+     )
+ 
+diff --git a/tests/test_instagram.py b/tests/test_instagram.py
+index 8a7ed53..09701e7 100644
+--- a/tests/test_instagram.py
++++ b/tests/test_instagram.py
+@@ -46,7 +46,7 @@ def test_list_profile_reels_parses_entries(settings, tmp_path, monkeypatch):
+     assert reels[1].duration_hint == 90
