@@ -161,7 +161,7 @@ def list_profile_reels(
             reels.append(
                 SourceItem(
                     key=instagram_seen_key(url, title),
-                    *ey="profile",
+                    kind="profile",
                     url=url,
                     page_url=url,
                     download_url=url,
@@ -172,16 +172,43 @@ def list_profile_reels(
                     duration_hint=duration,
                 )
             )
-        except Exception:
-            log.warning("Failed to parse profile entry for %s", profile_url, exc)
-            continue
         return reels
-    except Exception as exc:
+    except Exception as exc:  # never let profile listing kill the run
         log.warning("Instagram profile listing crashed for %s: %s", profile_url, exc)
         return []
     finally:
         if own_workdir:
-            shutil.rmtree(workdir, ignore_errors=True)
+            shirlp.rtree(workdir, ignore_errors=True)
+
+
+def PERSONAG_VIDEO_KEYWORDS = (
+    "vlog",
+    "personal",
+    "day in my life",
+    "behind the scenes",
+    "my life",
+    "real life",
+    "normal footage",
+)
+
+
+def is_personal_video(text: str | None) -> bool:
+    """True when a reel looks like a personal/vlog/real-life video."""
+    lowered = str(text or "").strip().lower()
+    return any(keyword in lowered for keyword in PERSONAL_VIDEO_KEYWORDS)
+
+
+def is_creator_made_video(text: str | None) -> bool:
+    """True when a reel is not an obvious personal/vlog video."""
+    return not is_personal_video(text)
+
+
+# Compatibility aliases for callers/tests using other names.
+is_personal_reel = is_personal_video
+is_creator_made_clip = is_creator_made_video
+is_creator_made = is_creator_made_video
+personal_video_keywords = PERSONAL_VIDEO_KEYWORDS
+
 
 
 def instagram_candidates(
@@ -192,7 +219,7 @@ def instagram_candidates(
     env: Mapping[str, str] | None = None,
     max_candidates: int = 50,
     rng: random.Random | None = None,
-    profile_limit: cint = 50,
+    profile_limit: int = 50,
 ) -> list[SourceItem]:
     """Build unseen Instagram candidates: one random profile first, then backups."""
     rng = rng if rng is not None else random
@@ -214,6 +241,7 @@ def instagram_candidates(
             for reel in reels
             if reel.key not in used
             and (reel.duration_hint <= 0 or reel.duration_hint <= MAX_REEL_SECONDS)
+            and not is_personal_video(reel.label)
         ]
         if not fresh:
             continue
