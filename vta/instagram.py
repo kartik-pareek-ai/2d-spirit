@@ -36,6 +36,135 @@ def _set_last_profile_listing_error(reason: str) -> None:
     _last_profile_listing_error = str(reason or "").strip()
 
 
+# Last probe results for diagnostics (cookie summary + per-endpoint status).
+_last_probe_results: dict = {}
+_last_cookie_summary: dict = {}
+
+
+def get_last_probe_results() -> dict:
+    return dict(_last_probe_results or {})
+
+
+def get_last_cookie_summary() -> dict:
+    return dict(_last_cookie_summary or {})
+
+
+def _cookie_summary(entries):
+    names = {e["name"] for e in (entries or [])}
+    now = int(_time.time())
+    expiries = [e["expires"] for e in (entries or []) if e.get("expires", 0) > 0]
+    min_exp = min(expiries) if expiries else None
+    expired_count = sum(
+        1 for e in (entries or []) if e.get("expires", 0) > 0 and e["expires"] < now
+    )
+    return {
+        "count": len(entries or []),
+        "names_present": sorted(names),
+        "has_sessionid": "sessionid" in names,
+        "has_csrftoken": "csrftoken" in names,
+        "has_ds_user_id": "ds_user_id" in names,
+        "expired_count": expired_count,
+        "min_expiry": min_exp,
+    }
+
+
+def _extract_user_and_edges(data):
+    """Extract (username/pk, list of media dicts) from various Instagram JSON shapes."""
+    if not isinstance(data, dict):
+        return None, []
+    user = None
+    # web_profile_info shape
+    if isinstance(data.get("data"), dict) and isinstance(data["data"].get("user"), dict):
+        user = data["data"]["user"]
+    # graphql shape
+    if user is None and isinstance(data.get("graphql"), dict) and isinstance(data["graphql"].get("user"), dict):
+        user = data["graphql"]["user"]
+    # top-level user
+    if user is None and isinstance(data.get("user"), dict):
+        user = data["user"]
+    if not isinstance(user, dict):
+        return None, []
+    pk = user.get("id") or user.get("pk") or user.get("pk_id")
+    edges = []
+    for key in ("edge_owner_to_timeline_media", "edge_felix_video_timeline"):
+        container = user.get(key)
+        if isinstance(container, dict):
+            edges.extend(container.get("edges") or [])
+    # clips connection
+    clips = user.get("clips_connection")
+    if isinstance(clips, dict):
+        edges.extend(clips.get("edges") or [])
+    # direct list of items
+    for key in ("items", "media"):
+        val = user.get(key)
+        if isinstance(val, list):
+            for v in val:
+                if isinstance(v, dict):
+                    edges.append({"node": v})
+    medias = []
+    for edge in edges:
+        if not isinstance(edge, dict):
+            continue
+        node = edge.get("node", edge)
+        if isinstance(node, dict) and isinstance(node.get("media"), dict):
+            medias.append(node["media"])
+        elif isinstance(node, dict):
+            medias.append(node)
+    return (str(pk) if pk else None), medias
+
+
+def probe_profile_endpoints(username, env, timeout=30):
+    """Probe several Instagram endpoints; log status + body snippet; return results."""
+    global _last_probe_results, _last_cookie_summary
+    entries = _parse_cookie_entries(env)
+    cookies = {e["name"]: e["value"] for e in entries}
+    cookie_header = _cookie_header(cookies)
+    summary = _cookie_summary(entries)
+    _last_cookie_summary = summary
+    log.info("[IG_PROBE] cookie summary: %s", summary)
+
+    desktop_ua = (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36"
+    )
+    mobile_ua = MOBILE_UA
+    probes = []
+    probes.append(
+        ("i_web_profile_info_mobile", f"https://i.instagram.com/api/v1/users/web_profile_info/?username={username}", {"User-Agent": mobile_ua, "X-IG-App-ID": "936619743392459"})
+    )
+    probes.append(
+        ("www_web_profile_info_mobile", f"https://www.instagram.com/api/v1/users/web_profile_info/?username={username}", {"User-Agent": mobile_ua, "X-IG-App-ID": "936619743392459"})
+    )
+    probes.append(
+        ("www_web_profile_info_desktop", f"https://www.instagram.com/api/v1/users/web_profile_info/?username={username}", {"User-Agent": desktop_ua, "X-IG-App-ID": "936619743392459", "Referer": f"https://www.instagram.com/{username}/"})
+    )
+    probes.append(
+        ("profile_a1_dis", f"https://www.instagram.com/{username}/?__a=1&__d=dis", {"User-Agent": desktop_ua, "X-IG-App-ID": "936619743392459"})
+    )
+    probes.append(
+        ("profile_page_desktop", f"https://www.instagram.com/{username}/", {"User-Agent": desktop_ua, "Referer": f"https://www.instagram.com/{username}/"})
+    )
+
+    results = []
+    for name, url, extra in probes:
+        headers = {"Cookie": cookie_header}
+        headers.update(extra)
+        try:
+            resp = _http_get(url, headers=headers, timeout=timeout)
+            body = (getattr(resp, "text", "") or "")[:200]
+            pk, medias = None, []
+            try:
+                pk, medias = _extract_user_and_edges(resp.json())
+            except Exception:
+                pk, medias = None, []
+            log.info("[IG_PROBE] %s -> HTTP %s pk=%s medias=%d body=%r", name, resp.status_code, pk, len(medias), body)
+            results.append({"name": name, "url": url, "status": resp.status_code, "body": body, "pk": pk, "medias": medias})
+        except Exception as exc:
+            log.warning("[IG_PROBE] %s -> error %s", name, exc)
+            results.append({"name": name, "url": url, "status": None, "error": str(exc), "body": ""})
+    _last_probe_results = {"cookies": summary, "endpoints": results}
+    return _last_probe_results
+
 def _profile_username(profile_url: str) -> str:
     """Extract the username from an Instagram profile URL."""
     from urllib.parse import urlsplit
@@ -101,11 +230,12 @@ def _duration(value: Any) -> float:
     return result if result > 0 else 0.0
 
 
-def _cookies_from_env(env):
+def _parse_cookie_entries(env):
+    """Parse Netscape cookie lines into a list of dicts (name/value/expires/domain)."""
     import base64
 
-    b64 = str(env.get("YTDLP_COOKIES_B64", "") or "").strip()
-    raw = str(env.get("YTDLP_COOKIES", "") or "")
+    b64 = str((env or {}).get("YTDLP_COOKIES_B64", "") or "").strip()
+    raw = str((env or {}).get("YTDLP_COOKIES", "") or "")
     data = None
     if b64:
         try:
@@ -115,16 +245,31 @@ def _cookies_from_env(env):
     elif raw.strip():
         data = raw.encode("utf-8")
     if not data:
-        return {}
-    cookies = {}
+        return []
+    entries = []
     for line in data.decode("utf-8", errors="replace").splitlines():
         line = line.strip()
         if not line or line.startswith("#"):
             continue
         parts = line.split("\t")
         if len(parts) >= 7:
-            cookies[parts[5]] = parts[6]
-    return cookies
+            try:
+                expires = int(parts[4])
+            except (TypeError, ValueError):
+                expires = 0
+            entries.append(
+                {
+                    "name": parts[5],
+                    "value": parts[6],
+                    "expires": expires,
+                    "domain": parts[0],
+                }
+            )
+    return entries
+
+
+def _cookies_from_env(env):
+    return {entry["name"]: entry["value"] for entry in _parse_cookie_entries(env)}
 
 
 def _cookie_header(cookies):
@@ -401,41 +546,72 @@ def list_profile_reels(
     username = _profile_username(profile_url)
     if not username:
         return []
-    cookies = _cookies_from_env(source_env)
+    entries = _parse_cookie_entries(source_env)
+    cookies = {e["name"]: e["value"] for e in entries}
     if not cookies:
         reason = "Instagram cookies are missing; cannot list profile (no session)"
         log.warning("%s: %s", reason, profile_url)
         _set_last_profile_listing_error(reason)
+        probe_profile_endpoints(username, source_env, timeout=min(timeout, 30))
         return []
 
     try:
-        pk = _resolve_user_pk(username, cookies, timeout)
-        if not pk:
-            status = _last_http_status
-            reason = (
-                f"Instagram profile listing blocked for {username}: "
-                f"could not resolve user pk (HTTP {status})"
-            )
-            if status in (429, 403):
-                reason += " (rate-limited/blocked)"
+        probe = probe_profile_endpoints(username, source_env, timeout=min(timeout, 30))
+        endpoints = probe.get("endpoints", [])
+        # Pick the first endpoint that returned 200 and yields a pk + reels.
+        chosen = None
+        chosen_medias = []
+        chosen_pk = None
+        for ep in endpoints:
+            if ep.get("status") != 200:
+                continue
+            pk = ep.get("pk")
+            medias = ep.get("medias") or []
+            if pk:
+                chosen = ep
+                chosen_pk = pk
+                chosen_medias = medias
+                break
+        if not chosen:
+            statuses = [str(e.get("status")) for e in endpoints]
+            if all(s in ("404", "401", "403") for s in statuses) or not any(s == "200" for s in statuses):
+                reason = (
+                    f"cookies rejected by Instagram, refresh needed "
+                    f"(statuses={statuses})"
+                )
+            else:
+                status = _last_http_status
+                reason = (
+                    f"Instagram profile listing blocked for {username}: "
+                    f"no endpoint returned a usable profile (statuses={statuses})"
+                )
             log.warning(reason)
             _set_last_profile_listing_error(reason)
-            # Still try fetching with username as pk fallback? No; return [].
-        reels = _fetch_reels(username, pk, cookies, max(1, int(limit)), timeout) if pk else []
-        if not reels:
-            status = _last_http_status
-            if pk:
-                reason = (
-                    f"Instagram profile listing returned no reels for {username} "
-                    f"(HTTP {status})"
-                )
-                if status in (429, 403):
-                    reason += " (rate-limited/blocked)"
-                log.warning(reason)
-                _set_last_profile_listing_error(reason)
             return []
+        # Build reels from chosen_medias.
+        reels = []
+        for media in chosen_medias:
+            item = _media_to_source_item(media, username, f"https://www.instagram.com/{username}/")
+            if item is not None:
+                reels.append(item)
+                if len(reels) >= max(1, int(limit)):
+                    break
+        if not reels:
+            reason = (
+                f"Instagram profile listing returned no reels for {username} "
+                f"(endpoint={chosen['name']}, pk={chosen_pk})"
+            )
+            log.warning(reason)
+            _set_last_profile_listing_error(reason)
+            return []
+        log.info(
+            "[IG_PROBE] using endpoint %s (pk=%s, reels=%d)",
+            chosen["name"],
+            chosen_pk,
+            len(reels),
+        )
         _set_last_profile_listing_error("")
-        return reels
+        return reels[: max(1, int(limit))]
     except Exception as exc:
         reason = f"Instagram profile listing crashed for {profile_url}: {exc}"
         log.warning("%s", reason)
@@ -572,7 +748,7 @@ def instagram_candidates(
     return candidates
 
 
-# Compatibility aliases for callers/tests using other names.
+# Compatibility aliases for tests or callers using other names.
 profile_candidates = instagram_candidates
 instagram_profile_candidates = instagram_candidates
 fetch_profile_reels = list_profile_reels
