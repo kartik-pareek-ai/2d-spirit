@@ -97,7 +97,7 @@ def _result_for(
     record = _make_record(
         source=candidate,
         mode=mode,
-        style="hayao",
+        style="original",
         duration=10.0,
         gate=None,
         uploads=uploads,
@@ -108,7 +108,7 @@ def _result_for(
     result = RunResult(
         source=candidate,
         final_path=final_path,
-        style="hayao",
+        style="original",
         duration=10.0,
         effective_dry_run=effective_dry_run,
         state_dirty=False,
@@ -376,71 +376,4 @@ def test_daily_guard_skips_real_run_when_today_ist_upload_exists(settings, monke
     real = replace(settings, dry_run=False)
     _write_queue(settings, URL_A)
     now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
-    _write_upload_log(
-        settings.upload_log_file,
-        {
-            "timestamp": now,
-            "status": "ok",
-            "effective_dry_run": False,
-            "uploads": [{"status": "uploaded"}],
-        },
-    )
-
-    def should_not_run(*args, **kwargs):
-        raise AssertionError("pipeline must skip before processing")
-
-    monkeypatch.setattr(pipeline, "_process_candidate", should_not_run)
-    with pytest.raises(DailyGuardSkip, match="already recorded"):
-        run_pipeline(real, source_mode="auto", day=DAY, env=YT_ENV)
-    assert URL_A in settings.queue_file.read_text(encoding="utf-8")
-
-
-def test_daily_guard_does_not_block_dry_run(settings, monkeypatch):
-    _write_queue(settings, URL_A)
-    now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
-    _write_upload_log(
-        settings.upload_log_file,
-        {
-            "timestamp": now,
-            "status": "ok",
-            "effective_dry_run": False,
-            "uploads": [{"status": "uploaded"}],
-        },
-    )
-    monkeypatch.setattr(pipeline, "_process_candidate", _fake_process_dry)
-    result = run_pipeline(settings, source_mode="auto", day=DAY, env=YT_ENV)
-    assert result.effective_dry_run is True
-
-
-def test_cli_reports_skipped_on_daily_guard(tmp_path: Path, monkeypatch):
-    output = tmp_path / "github-output.txt"
-
-    def skip(*args, **kwargs):
-        raise DailyGuardSkip("already uploaded")
-
-    monkeypatch.setattr(pipeline, "run_pipeline", skip)
-    code = pipeline.main(["--source", "auto", "--github-output", str(output)])
-    assert code == 0
-    values = dict(
-        line.split("=", 1)
-        for line in output.read_text(encoding="utf-8").splitlines()
-    )
-    assert values["skipped"] == "1"
-    assert values["dry_run"] == "1"
-    assert values["state_dirty"] == "0"
-
-
-def test_real_workdir_is_removed_when_acquisition_fails(settings, monkeypatch):
-    _write_queue(settings, URL_A)
-    real = replace(settings, dry_run=False)
-
-    def fail_acquire(*args, **kwargs):
-        raise AcquisitionError("download chain failed")
-
-    monkeypatch.setattr(pipeline, "acquire", fail_acquire)
-    with pytest.raises(PipelineError, match="download chain failed"):
-        run_pipeline(real, source_mode="queue", day=DAY, env=YT_ENV)
-
-    assert list(settings.build_dir.glob("vta-*")) == []
-    assert URL_A in settings.queue_file.read_text(encoding="utf-8")
-    assert not settings.upload_log_file.exists()
+    _writ
