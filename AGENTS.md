@@ -38,28 +38,30 @@ Guidance for coding agents working in `kartik-pareek-ai/video-to-anime`.
   single source of truth.
 - **One real upload per IST day.** Before a real run, `run_pipeline()` checks
   `upload_log.jsonl` for a real upload on today's IST date. If found, it raises
-  `DailyGuardSkip`; the CLI exits 0 and writes `skipped=1`. Dry-run previews are
+  `DailyGuardSkip`; the CLI exits 0 and writes `skipped=1`. Dry-run runs are
   not blocked. IST is UTC+05:30, so the 20:30 UTC cron belongs to the next IST
   date.
 - **First-video approval gate.** `VTA_APPROVED` defaults to false. Unless
-  `vars.VTA_APPROVED == 'true'`, `daily-video.yml` forces `DRY_RUN=1` and a 10 s
-  preview. Do not enable the workflow or set the variable before Kartik approves
-  the first video.
+  `vars.VTA_APPROVED == 'true'`, `daily-video.yml` forces `DRY_RUN=1`. Do not
+  enable the workflow or set the variable before Kartik approves the first
+  video.
 - **Upload log must not retain processed queue URLs.** `_source_for_log()`
   replaces them with `(removed after processing)`.
 - **Failed queue source stays at the head.** Stock failures try the next
   candidate (up to `VTA_STOCK_ATTEMPTS`). An upload failure keeps the queue link
   unless the other platform already published, in which case the source counts
   as used to avoid duplicates and the run still fails.
-- **Window rules.** Inputs `<= 55 s` are used whole (capped at 55 s); longer
-  inputs get one window of `VTA_WINDOW_SECONDS` (default 52 s, must be within
-  50-55 s, hard-capped below 60 s). Window selection uses audio loudness only.
-  Dry-run review previews default to 10 s; `preview_seconds` overrides it.
-- **Audio is original.** No text-to-speech, no voice replacement. The final mux
-  cuts the original audio window and re-encodes to AAC (`aresample` is not used).
-- **Output contract.** 1080x1920, H.264 High yuv420p, AAC 48 kHz stereo,
-  `+faststart`, duration in `[VTA_MIN_OUTPUT_SECONDS, 60 s)` and within 0.25 s
-  of the selected window, non-silent audio, non-blank frames.
+- **Repost as-is.** The downloaded source file is copied unchanged to
+  `dist/anime.mp4`: no trim, crop, resize, filter, re-encode, length cap or
+  preview clip. yt-dlp fetches the whole video with its original audio in one
+  pass. `acquire()` only requires a video stream and an audio stream.
+- **Original audio only.** No text-to-speech, no voice replacement; the source
+  audio is never re-encoded.
+- **Dry-run keeps the whole file.** A dry run uploads nothing and leaves the
+  complete original video in `dist/anime.mp4` for inspection.
+- **No queue crash.** `--source queue` with an empty queue logs a clear line and
+  falls back to Instagram profiles, then stock. `--source instagram` (the
+  default) tries profiles, then the queue, then stock.
 - **AnimeGANv3 inputs are NHWC** `[1, H, W, 3]` in `[-1, 1]`; both dimensions
   must be multiples of 16. Lower-res attempts are 576x1024 and 448x768.
   Existing anime attempts remain primary → same-style retry → next-style fallback.
@@ -82,7 +84,7 @@ Guidance for coding agents working in `kartik-pareek-ai/video-to-anime`.
 | --- | --- |
 | `vta/config.py` | `Settings` dataclass, env parsing, output constants |
 | `vta/queue.py`, `vta/seen.py`, `vta/fsutil.py` | FIFO queue, seen.json, atomic writes |
-| `vta/audio_window.py` | `choose_window()` pure logic, PCM decode, WAV cut |
+| `vta/audio_pcm.py` | PCM decode for audio checks |
 | `vta/acquire.py` | `SourceItem`, `AcquiredMedia`, local/stock/queue acquisition, yt-dlp+POT, cobalt, direct chain |
 | `vta/stock.py` | Pexels/Pixabay parsing, fetch, filter, rank |
 | `vta/media.py` | ffprobe, preprocess, mux, quality gate, audio correlation |
@@ -98,7 +100,7 @@ Guidance for coding agents working in `kartik-pareek-ai/video-to-anime`.
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
 
-# Fast unit tests (95 tests, no network, ~15 s)
+# Fast unit tests (87 tests, no network, ~5 s)
 pytest -q -m "not e2e"
 
 # Real end-to-end sample, real AnimeGANv3 ONNX, dry-run uploads (~1-3 min)
@@ -119,9 +121,9 @@ access, the E2E test downloads and checksum-verifies the Hayao model.
   `workflow_dispatch`. Runs unit tests, then the real sample E2E with
   `DRY_RUN=1`. Job timeout 45 min.
 - `.github/workflows/daily-video.yml`: cron `30 20 * * *` (20:30 UTC = 02:00
-  IST next day) and `workflow_dispatch` (`source`: auto/queue/stock/sample;
-  `dry_run`: false/true). `VTA_APPROVED != 'true'` forces dry-run with a 10 s
-  window. Builds the bgutil POT provider tag `2.0.2` in script mode, sets
+  IST next day) and `workflow_dispatch` (`source`:
+  instagram/auto/queue/stock, default instagram; `dry_run`: false/true).
+  `VTA_APPROVED != 'true'` forces dry-run. Builds the bgutil POT provider tag `2.0.2` in script mode, sets
   `POT_SERVER_HOME`, caches models, runs `python3 -m vta.pipeline`, uploads the
   dry-run artifact when `dry_run=1`, commits the three state files when
   `state_dirty=1`, and deletes `build/`, `tools/`, `dist/` at the end.
@@ -157,8 +159,8 @@ When adding a secret, env var or repo variable, update **all** of:
 - **New anime style:** add a `StyleSpec` with filename/URL/SHA-256 to `STYLES`
   in `vta/animate.py`, append to `STYLE_ORDER`, update `README.md` model table
   and tests. Do not hardcode host-specific download logic elsewhere.
-- **Change window length:** set `VTA_WINDOW_SECONDS` (must stay in 50-55 s) or
-  change `vta/config.py` defaults; update `tests/test_audio_window.py` and README.
+- **Change source fallback order:** edit `resolve_candidates()` in
+  `vta/pipeline.py` and update `tests/test_source_fallback.py`.
 - **Change stock ranking:** edit `_file_rank`/`_candidate_rank` in
   `vta/stock.py`; keep tests for portrait/HD preference and seen filtering.
 - **Change state policy:** edit `run_pipeline()`/`_state_mode()` in

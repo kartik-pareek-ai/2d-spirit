@@ -20,40 +20,38 @@ Every successful run produces `dist/anime.mp4`:
 | --- | --- |
 | Aspect / size | Vertical 9:16, **1080x1920** |
 | Video | H.264 High, yuv420p, 24 fps, `+faststart` |
-| Audio | AAC, 48 kHz stereo, 192 kbps, **original audio window** (no new voice) |
-| Duration | **Under 60 s**; aim 30-45 s when the source allows. Long inputs use one active 50-55 s window (52 s target). |
+| Audio | **Original audio as-is** (no new voice, no re-encode) |
+| Duration | **Same as the source.** No length cap, no trim and no preview clip. |
 | Look | Original video as-is (no filter, no style change) |
 
-The quality gate checks the final file again before upload: playable, H.264,
-1080x1920, yuv420p, AAC, faststart, duration under 60 s and within 0.25 s of the
-selected window, non-silent audio, and non-blank frames. On failure it re-muxes
-once, then skips the source and tries the next stock candidate.
+The source file is copied unchanged, so there is no second encode and no
+quality gate on a re-encoded file. Only a source with a video stream and an
+audio stream is accepted.
 
 ## Pipeline
 
-1. **Pick a source**
-   - `queue/links.txt` is FIFO. If it has a link, the first link is processed.
-   - If the queue is empty, auto mode asks Pexels and/or Pixabay for portrait
-     stock clips and skips anything already in `state/seen.json`.
+1. **Pick a source** (default `instagram`)
+   - `instagram`: one random unseen reel from one random profile in
+     `queue/profile_links.txt`, then the queue, then stock.
+   - `auto`: the first link in `queue/links.txt`, then profiles, then stock.
+   - `queue`: the first queue link. If the queue is empty the run logs a clear
+     line and falls back to profiles, then stock; it does not crash.
+   - `stock`: Pexels and/or Pixabay portrait clips, skipping anything already in
+     `state/seen.json`.
 2. **Acquire**
-   - Queue links: **yt-dlp + bgutil-ytdlp-pot-provider** (Node script mode) →
-     **cobalt-compatible API** → **direct file** (only for direct video URLs).
-   - Long links: yt-dlp downloads **audio only first**, picks the 50-55 s window
-     from audio activity, then downloads only that video section with a small
-     margin.
+   - Queue and profile links: **yt-dlp + bgutil-ytdlp-pot-provider** (Node
+     script mode) → **cobalt-compatible API** → **direct file** (only for direct
+     video URLs). yt-dlp downloads the whole video with its original audio.
    - Stock links: direct MP4 download. Local/sample: file input.
-3. **Preprocess** — accurate trim, center-crop to 9:16, scale to 720x1280,
-   24 fps, light `tpad` so video covers the audio.
-4. **Mux** — cut the original audio window to WAV, scale frames to 1080x1920,
-   encode H.264 + AAC with faststart (no style change).
-5. **Quality gate** — checks listed above; one re-mux retry.
-6. **Upload**
+3. **Repost** — the downloaded file is copied to `dist/anime.mp4` unchanged. No
+   trim, crop, resize, filter, re-encode or length cap.
+4. **Upload**
    - YouTube Data API resumable upload with OAuth refresh token.
    - Instagram Reels through the Meta Graph API. The Reel needs a public URL, so
      the pipeline creates a temporary GitHub prerelease asset, uploads 
      `video.mp4`, publishes the Reel, then deletes the release and its tag.
    - Any platform without complete credentials is dry-run independently.
-7. **Cleanup / state** — worker directory, cookies, temp audio/video and the
+5. **Cleanup / state** — worker directory, cookies, temp audio/video and the
    temporary release asset are deleted. On a successful real run the processed
    queue link is removed, the source key is added to `seen.json`, and one line
    is appended to `upload_log.jsonl`; the workflow commits those three files.
@@ -65,7 +63,7 @@ once, then skips the source and tries the next stock candidate.
 | --- | --- |
 | `vta/config.py` | Non-secret settings from env, output constants |
 | `vta/queue.py`, `vta/seen.py`, `vta/fsutil.py` | FIFO queue, seen.json dedupe, atomic writes |
-| `vta/audio_window.py` | Audio-first window selection, raw PCM decode, WAV cut |
+| `vta/audio_pcm.py` | PCM decode for audio checks |
 | `vta/acquire.py` | Local/stock download, yt-dlp+POT, cobalt, direct; fallback chain |
 | `vta/stock.py` | Pexels/Pixabay search, parsing, ranking/dedupe |
 | `vta/media.py` | ffprobe/ffmpeg, preprocess, mux, quality gate, audio correlation |
@@ -122,7 +120,7 @@ Add these in **Settings → Secrets and variables → Actions → Variables**:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `VTA_APPROVED` | `false` | First-video approval gate. Jab tak `true` na ho, workflow automatic runs force dry-run karta hai (10 s preview). Pehla video approve hone ke baad `true` set karo |
+| `VTA_APPROVED` | `false` | First-video approval gate. Jab tak `true` na ho, workflow automatic runs force dry-run karta hai. Pehla video approve hone ke baad `true` set karo |
 | `YOUTUBE_PRIVACY_STATUS` | `public` | `public`, `unlisted`, or `private` |
 | `YTDLP_PLAYER_CLIENTS` | empty | Passed as `youtube:player-client=...`, e.g. `mweb,tv,web_safari` (POT troubleshooting) |
 | `COBALT_API_URL` | `https://api.cobalt.tools/` | Base URL of a cobalt-compatible API |
@@ -219,7 +217,7 @@ message and does not change state.
 
 When the manual queue is empty, auto mode randomly chooses one of the profiles
 in `queue/profile_links.txt`, lists its reels with yt-dlp and cookies, and uses
-one random unseen reel that is 60 seconds or shorter. Only creator-made/edited
+one random unseen reel. Only creator-made/edited
 clips are used; personal/vlog/real-life reels (or reels whose caption or
 metadata indicates a personal/vlog video) are skipped. If the chosen profile has
 no usable unseen reel, the other profiles are tried. If cookies are missing or
@@ -252,8 +250,8 @@ the next backup link is tried if that one fails. Every source is recorded in
 
 Pehla video Kartik ko dikhane se pehle `Daily Video` workflow disabled rehta hai.
 Repository variable `VTA_APPROVED` default `false` hai. Jab tak ye `true` nahi hota,
-workflow automatic run me `DRY_RUN=1` force karta hai aur 10 second ka preview
-banata hai; YouTube/Instagram par real upload nahi hota. Pehla video approve
+workflow automatic run me `DRY_RUN=1` force karta hai; YouTube/Instagram par
+real upload nahi hota aur poora original video artifact me milta hai. Pehla video approve
 hone ke baad:
 
 1. **Settings → Secrets and variables → Actions → Variables** me
@@ -269,7 +267,7 @@ Real run shuru hone se pehle pipeline `state/upload_log.jsonl` me aaj ki IST dat
 ka koi real upload check karta hai. Agar mil jata hai to run exit 0 ke saath
 skip hota hai, log me `[DAILY_GUARD]` aata hai aur workflow output me
 `skipped=1` hota hai. Ye guard backup cron ya Cloudflare fallback se hone wale
-duplicate uploads ko rokte hain. Dry-run previews guard se block nahi hote.
+duplicate uploads ko rokte hain. Dry-run runs guard se block nahi hote.
 
 ## Cloudflare Worker fallback
 
@@ -320,17 +318,16 @@ upload log line is kept from a dry-run.
 
 **Actions → Daily Video → Run workflow**:
 
-- `source = auto` (default): queue first, then stock.
-- `source = queue`: fail if the queue is empty.
+- `source = instagram` (default): random unseen profile reel, then queue, then
+  stock.
+- `source = auto`: queue first, then profiles, then stock.
+- `source = queue`: the first queue link; falls back to profiles, then stock
+  when the queue is empty.
 - `source = stock`: ignore the queue and pick stock.
-- `source = sample`: run the bundled 1.0 s sample end-to-end (useful before
-  adding secrets; uploads are dry-run and a workflow artifact is created).
-- `dry_run = true`: force dry-run uploads and leave state untouched.
+- `dry_run = true`: force dry-run uploads and leave state untouched. The whole
+  original video is kept in the artifact.
 - `dry_run = false` (default): real upload when credentials exist; otherwise
   automatic dry-run.
-- Dry-run previews use a 10 s window by default so review is faster. Set
-  `preview_seconds` to override it (for example `15` or `52`); setting it also
-  forces dry-run so a preview never uploads.
 
 ### Locally
 
@@ -368,7 +365,6 @@ checks that state and worker directories are untouched/removed.
 | --- | --- | --- |
 | `DRY_RUN` | `0` | `1` forces dry-run uploads and no state changes |
 | `VTA_FPS` | `24` | `24` or `30` |
-| `VTA_WINDOW_SECONDS` | `52` | Target window for long inputs, must be in `[50, 55]` for normal runs; dry-run previews default to 10 s |
 | `VTA_STOCK_ATTEMPTS` | `3` | Stock candidates tried per run |
 | `VTA_QUEUE_FILE`, `VTA_SEEN_FILE0, `VTA_UPLOAD_LOG_FILE` | repo paths | Override state paths (tests) |
 | `YTDLP_TIMEOUT` | `1800` | Per yt-dlp call timeout in seconds |
@@ -378,7 +374,7 @@ checks that state and worker directories are untouched/removed.
 
 **Automated tests (all run in CI, and locally for this change):**
 
-- Unit tests: queue FIFO, seen dedupe, window selection, stock parsing/ranking/
+- Unit tests: queue FIFO, source fallback, seen dedupe, stock parsing/ranking/
   dedupe, quality gate (good clip, blank+silent clip, wrong format, 60 s+ clip,
   duration mismatch), upload dry-run/real request sequences with fake HTTP,
   release asset cleanup, pipeline state transitions and worker cleanup.
@@ -414,7 +410,7 @@ checks that state and worker directories are untouched/removed.
 | Queue line error | Each non-comment line must be one `http(s)` URL with no spaces |
 | Job succeeded in dry-run but no artifact | Artifacts are uploaded only when **no** real upload happened; check the run logs for `dry_run=0` |
 | Scheduled/dispatch run skipped with `[DAILY_GUARD]` | Aaj ki IST date me real upload already ho chuka hai; ye expected hai, duplicate nahi hoga |
-| Scheduled run sirf 10 s preview bana raha hai | `VTA_APPROVED=true` set karo, pehla video approve hone ke baad |
+| Scheduled run dry-run hi kar raha hai | `VTA_APPROVED=true` set karo, pehla video approve hone ke baad |
 
 ## License
 

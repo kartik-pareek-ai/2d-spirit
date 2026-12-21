@@ -8,14 +8,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-# Queue window rules from the spec: pick an active 50-55 s window for long inputs.
-WINDOW_MIN_SECONDS = 50.0
-WINDOW_MAX_SECONDS = 55.0
-WINDOW_TARGET_SECONDS = 52.0
-
 # Output contract.
-MAX_OUTPUT_SECONDS = 59.5
-MIN_OUTPUT_SECONDS = 1.0
 OUTPUT_WIDTH = 1080
 OUTPUT_HEIGHT = 1920
 PREP_WIDTH = 720
@@ -36,13 +29,6 @@ def _env_int(name: str, default: int) -> int:
     if raw is None or raw.strip() == "":
         return default
     return int(raw)
-
-
-def _env_float(name: str, default: float) -> float:
-    raw = os.environ.get(name)
-    if raw is None or raw.strip() == "":
-        return default
-    return float(raw)
 
 
 def _env_path(name: str, default: Path) -> Path:
@@ -81,12 +67,6 @@ class Settings:
     output_height: int = OUTPUT_HEIGHT
     output_name: str = "anime.mp4"
 
-    window_target: float = WINDOW_TARGET_SECONDS
-    window_min: float = WINDOW_MIN_SECONDS
-    window_max: float = WINDOW_MAX_SECONDS
-    max_output_seconds: float = MAX_OUTPUT_SECONDS
-    min_output_seconds: float = MIN_OUTPUT_SECONDS
-
     stock_attempts: int = 3
     profile_links_file: Path = REPO_ROOT / "queue" / "profile_links.txt"
     backup_links_file: Path = REPO_ROOT / "queue" / "backup_links.txt"
@@ -94,16 +74,6 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
-        target = _env_float("VTA_WINDOW_SECONDS", WINDOW_TARGET_SECONDS)
-        minimum = _env_float("VTA_WINDOW_MIN_SECONDS", WINDOW_MIN_SECONDS)
-        maximum = _env_float("VTA_WINDOW_MAX_SECONDS", WINDOW_MAX_SECONDS)
-        if not (minimum <= target <= maximum):
-            raise ValueError(
-                f"VTA_WINDOW_SECONDS ({target}) must be between "
-                f"{minimum} and {maximum}"
-            )
-        if maximum >= 60.0:
-            raise ValueError("VTA_WINDOW_MAX_SECONDS must stay below 60 seconds")
         fps = _env_int("VTA_FPS", DEFAULT_FPS)
         if fps not in (24, 30):
             raise ValueError("VTA_FPS must be 24 or 30")
@@ -127,15 +97,6 @@ class Settings:
             output_width=_env_int("VTA_OUTPUT_WIDTH", OUTPUT_WIDTH),
             output_height=_env_int("VTA_OUTPUT_HEIGHT", OUTPUT_HEIGHT),
             output_name=os.environ.get("VTA_OUTPUT_NAME", "anime.mp4"),
-            window_target=target,
-            window_min=minimum,
-            window_max=maximum,
-            max_output_seconds=_env_float(
-                "VTA_MAX_OUTPUT_SECONDS", MAX_OUTPUT_SECONDS
-            ),
-            min_output_seconds=_env_float(
-                "VTA_MIN_OUTPUT_SECONDS", MIN_OUTPUT_SECONDS
-            ),
             stock_attempts=max(1, _env_int("VTA_STOCK_ATTEMPTS", 3)),
             profile_links_file=_env_path_with_aliases(
                 ("VTA_PROFILE_LINKS_FILE", "VTA_PROFILES_FILE", "VTA_INSTAGRAM_PROFILES_FILE"),

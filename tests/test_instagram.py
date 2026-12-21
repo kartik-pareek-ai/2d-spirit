@@ -46,7 +46,7 @@ def test_list_profile_reels_parses_entries(settings, tmp_path, monkeypatch):
     assert reels[1].duration_hint == 90
 
 
-def test_candidates_filter_long_reels(settings, monkeypatch):
+def test_candidates_do_not_filter_by_duration(settings, monkeypatch):
     reels = [
         ig.SourceItem(key="ig:long", kind="profile", url="u1", page_url="u1", label="long", duration_hint=90),
         ig.SourceItem(key="ig:dance", kind="profile", url="u2", page_url="u2", label="dance", duration_hint=30),
@@ -64,8 +64,7 @@ def test_candidates_filter_long_reels(settings, monkeypatch):
         env={},
         rng=random.Random(1),
     )
-    assert {c.key for c in candidates if c.kind == "profile"} == {"ig:dance", "ig:katha"}
-    assert all(c.duration_hint <= 60 for c in candidates if c.kind == "profile")
+    assert {c.key for c in candidates if c.kind == "profile"} == {"ig:long", "ig:dance", "ig:katha"}
     assert any(c.kind == "backup" for c in candidates)
 
 

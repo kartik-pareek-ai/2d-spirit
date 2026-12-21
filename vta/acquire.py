@@ -22,13 +22,6 @@ from urllib.parse import urlsplit, urlunsplit
 
 import requests
 
-from .audio_window import (
-    ANALYSIS_SAMPLE_RATE,
-    AudioError,
-    Window,
-    choose_window,
-    decode_audio_pcm,
-)
 from .config import Settings
 from .media import MediaError, probe_media
 
@@ -40,17 +33,15 @@ USER_AGENT = (
 )
 MAX_DOWNLOAD_BYTES = 700 * 1024 * 1024  # keep dated Action checkpoints small
 DIRECT_SUFFIXES = {".mp4", ".m4v", ".mov", ".webm", ".mkv"}
-SECTION_MARGIN_SECONDS = 0.25
 DEFAULT_COBALT_API_URL = "https://api.cobalt.tools/"
 
-# H.264 MP4 video-only, capped around 1080p for both landscape and portrait.
-YTDLP_VIDEO_FORMAT = (
-    "bestvideo[ext=mp4][vcodec^=avc1][height<=1920][width<=1920]/"
-    "bestvideo[ext=mp4][height<=1920][width<=1920]/"
-    "bestvideo[height<=1920][width<=1920]/"
-    "bestvideo/best"
+# H.264 MP4 with audio, capped around 1080p for both landscape and portrait.
+YTDLP_FORMAT = (
+    "bestvideo[ext=mp4][vcodec^=avc1][height<=1920][width<=1920]+bestaudio[ext=m4a]/"
+    "bestvideo[ext=mp4][height<=1920][width<=1920]+bestaudio/"
+    "bestvideo[height<=1920][width<=1920]+bestaudio/"
+    "best[height<=1920]/best"
 )
-YTDLP_AUDIO_FORMAT = "bestaudio[ext=m4a]/bestaudio/best"
 
 
 class AcquisitionError(RuntimeError):
@@ -102,24 +93,17 @@ class SourceItem:
 
 @dataclass
 class AcquiredMedia:
+    """A downloaded source file, reposted exactly as it was downloaded."""
+
     video_path: Path
-    audio_path: Path
-    audio_start: float
-    video_trim_start: float
     duration: float
     method: str
-    window: Window
     downloader: str = ""
-    window_score: float = 0.0
 
     def as_dict(self) -> dict[str, Any]:
         return {
             "video_path": str(self.video_path),
-            "audio_path": str(self.audio_path),
-            "audio_start": round(self.audio_start, 3),
-            "video_trim_start": round(self.video_trim_start, 3),
             "duration": round(self.duration, 3),
-            "window_score": round(self.window_score, 4),
             "method": self.method,
             "downloader": self.downloader,
         }
@@ -279,33 +263,6 @@ def _run_ytdlp(args: list[str], *, timeout: int) -> None:
         raise DownloaderError(f"yt-dlp failed (exit {completed.returncode}): {tail}")
 
 
-def _choose_window_for_audio(
-    ffmpeg: str,
-    audio_path: Path,
-    video_duration: float | None,
-    settings: Settings,
-) -> tuple[Window, float]:
-    pcm = decode_audio_pcm(ffmpeg, audio_path)
-    audio_duration = len(pcm) / float(ANALYSIS_SAMPLE_RATE)
-    if audio_duration < 0.5:
-        raise AcquisitionError(f"audio is too short ({audio_duration:.2f}s) to use")
-    effective = audio_duration if video_duration is None else min(audio_duration, video_duration)
-    if effective < 0.5:
-        raise AcquisitionError(
-            f"audio/video overlap is too short (audio={audio_duration:.2f}s, video={video_duration:.2f}s)"
-        )
-    usable = int(round(effective * ANALYSIS_SAMPLE_RATE))
-    window = choose_window(
-        pcm[:usable],
-        ANALYSIS_SAMPLE_RATE,
-        effective,
-        target=settings.window_target,
-        minimum=settings.window_min,
-        maximum=settings.window_max,
-    )
-    return window, audio_duration
-
-
 def _acquire_local_video(
     path: Path, settings: Settings, *, method: str, downloader: str = ""
 ) -> AcquiredMedia:
@@ -319,104 +276,46 @@ def _acquire_local_video(
         raise AcquisitionError(
             f"source has no audio stream: {path.name}; original audio is required"
         )
-    try:
-        window, _ = _choose_window_for_audio(
-            settings.ffmpeg, path, info.duration, settings
-        )
-    except AudioError as exc:
-        raise AcquisitionError(f"could not analyze source audio: {exc}") from exc
     return AcquiredMedia(
         video_path=path,
-        audio_path=path,
-        audio_start=window.start,
-        video_trim_start=window.start,
-        duration=window.duration,
+        duration=info.duration,
         method=method,
-        window=window,
         downloader=downloader,
-        window_score=window.score,
     )
 
 
 def _acquire_with_ytdlp(
     url: str, workdir: Path, settings: Settings, env: Mapping[str, str]
 ) -> AcquiredMedia:
-    """Audio-first download, choose window, then fetch only that video section."""
+    """Download the whole source video with its original audio, no trimming."""
     timeout = int(str(env.get("YTDLP_TIMEOUT", "1800") or "1800"))
     common = _ytdlp_common(workdir, env)
 
-    audio_template = str(workdir / "yt_audio.%(ext)s")
-    log.info("Downloader yt-dlp: fetching audio-only first for %s", _safe_url(url))
-    _run_ytdlp(
-        common + ["-f", YTDLP_AUDIO_FORMAT, "-o", audio_template, url],
-        timeout=timeout,
-    )
-    audio_path = _find_downloaded(workdir, "yt_audio")
-    try:
-        audio_info = probe_media(audio_path, settings.ffprobe)
-    except MediaError as exc:
-        raise DownloaderError(f"yt-dlp audio is not usable: {exc}") from exc
-    if not audio_info.has_audio:
-        raise DownloaderError("yt-dlp downloaded a file without audio")
-    try:
-        window, audio_duration = _choose_window_for_audio(
-            settings.ffmpeg, audio_path, None, settings
-        )
-    except AudioError as exc:
-        raise DownloaderError(f"could not analyze yt-dlp audio: {exc}") from exc
-
-    section_start = max(0.0, window.start - SECTION_MARGIN_SECONDS)
-    section_end = min(audio_duration, window.end + SECTION_MARGIN_SECONDS)
-    if section_end - section_start < window.duration:
-        section_end = min(audio_duration, section_start + window.duration + SECTION_MARGIN_SECONDS)
-    if section_end <= section_start:
-        raise DownloaderError("could not compute a video download section")
-    log.info(
-        "Audio window: start=%.2fs duration=%.2fs score=%.3f; downloading video section %.2f-%.2fs",
-        window.start,
-        window.duration,
-        window.score,
-        section_start,
-        section_end,
-    )
-
-    video_template = str(workdir / "yt_video.%(ext)s")
+    template = str(workdir / "yt_source.%(ext)s")
+    log.info("Downloader yt-dlp: fetching %s", _safe_url(url))
     _run_ytdlp(
         common
         + [
             "-f",
-            YTDLP_VIDEO_FORMAT,
-            "--download-sections",
-            f"*{section_start:.3f}-{section_end:.3f}",
-            "--force-keyframes-at-cuts",
+            YTDLP_FORMAT,
+            "--merge-output-format",
+            "mp4",
             "-o",
-            video_template,
+            template,
             url,
         ],
         timeout=timeout,
     )
-    video_path = _find_downloaded(workdir, "yt_video")
-    try:
-        video_info = probe_media(video_path, settings.ffprobe)
-    except MediaError as exc:
-        raise DownloaderError(f"yt-dlp video section is not usable: {exc}") from exc
-    if not video_info.has_video:
-        raise DownloaderError("yt-dlp section download produced no video stream")
-
-    return AcquiredMedia(
-        video_path=video_path,
-        audio_path=audio_path,
-        audio_start=window.start,
-        video_trim_start=max(0.0, window.start - section_start),
-        duration=window.duration,
+    video_path = _find_downloaded(workdir, "yt_source")
+    return _acquire_local_video(
+        video_path,
+        settings,
         method="yt-dlp",
-        window=window,
         downloader=(
             "yt-dlp+pot-provider"
             if str(env.get("POT_SERVER_HOME", "") or "").strip()
             else "yt-dlp"
         ),
-        window_score=window.score,
     )
 
 
@@ -512,17 +411,15 @@ def _acquire_remote(
         try:
             media = strategy()
             log.info(
-                "Acquired via %s: video=%s audio=%s start=%.2fs duration=%.2fs",
+                "Acquired via %s: video=%s duration=%.2fs",
                 name,
                 media.video_path.name,
-                media.audio_path.name,
-                media.audio_start,
                 media.duration,
             )
             if errors:
                 log.info("Earlier downloader errors: %s", errors)
             return media
-        except (DownloaderError, AcquisitionError, AudioError, MediaError) as exc:
+        except (DownloaderError, AcquisitionError, MediaError) as exc:
             errors[name] = str(exc)[-600:]
             log.warning("Downloader %s failed: %s", name, str(exc)[-300:])
         except Exception as exc:  # never let one strategy abort the fallback chain
@@ -539,7 +436,7 @@ def acquire(
     *,
     env: Mapping[str, str] | None = None,
 ) -> AcquiredMedia:
-    """Acquire source media and select the audio window to use."""
+    """Acquire source media, unchanged and untrimmed."""
     source_env = os.environ if env is None else env
     workdir = Path(workdir)
     workdir.mkdir(parents=True, exist_ok=True)

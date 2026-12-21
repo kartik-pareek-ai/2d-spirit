@@ -21,8 +21,9 @@ def test_daily_workflow_has_schedule_dispatch_and_permissions():
     assert "cancel-in-progress: false" in DAILY
     assert "timeout-minutes: 180" in DAILY
     assert "source:" in DAILY and "dry_run:" in DAILY
-    assert "options: [auto, queue, stock, sample]" in DAILY
-    assert "preview_seconds:" in DAILY
+    assert "options: [instagram, auto, queue, stock]" in DAILY
+    assert "default: instagram" in DAILY
+    assert "preview_seconds" not in DAILY
     assert "python -m vta.pipeline" in DAILY
     assert "--github-output" in DAILY
 
@@ -53,15 +54,9 @@ def test_daily_workflow_passes_all_secret_and_variable_names():
         assert f"vars.{name}" in DAILY, f"{name} missing from daily workflow"
     assert "DRY_RUN:" in DAILY
     assert "vars.VTA_APPROVED != 'true'" in DAILY
-    assert "vars.VTA_APPROVED != 'true') && '10'" in DAILY
     assert "github.event.inputs.dry_run" in DAILY
-    assert "github.event.inputs.preview_seconds" in DAILY
     assert "github.event.inputs.dry_run == 'true'" in DAILY
-    assert "github.event.inputs.dry_run == 'true' || vars.VTA_APPROVED != 'true') && '10'" in DAILY
-    assert "github.event.inputs.preview_seconds != ''" in DAILY
-    assert "VTA_WINDOW_SECONDS:" in DAILY
-    assert "VTA_WINDOW_MIN_SECONDS:" in DAILY
-    assert "VTA_WINDOW_MAX_SECONDS:" in DAILY
+    assert "VTA_WINDOW" not in DAILY
 
 
 def test_daily_workflow_artifact_state_commit_and_cleanup_guards():

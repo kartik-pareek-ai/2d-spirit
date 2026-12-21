@@ -7,19 +7,15 @@ on:
   workflow_dispatch:
     inputs:
       source:
-        description: "Source: auto = queue first, then stock"
+        description: "Source: instagram = random unseen profile reel first, then queue, then stock"
         type: choice
-        default: auto
-        options: [auto, queue, stock, sample]
+        default: instagram
+        options: [instagram, auto, queue, stock]
       dry_run:
         description: "Force dry-run uploads and leave state unchanged"
         type: choice
         default: "false"
         options: ["false", "true"]
-      preview_seconds:
-        description: "Review preview length in positive seconds; empty = 10 when dry_run=true, else normal window. Also forces dry-run."
-        type: string
-        default: ""
 
 permissions:
   contents: write
@@ -84,10 +80,7 @@ jobs:
       - name: Run pipeline
         id: run
         env:
-          DRY_RUN: ${{ (github.event.inputs.dry_run == 'true' || github.event.inputs.preview_seconds != '' || vars.VTA_APPROVED != 'true') && '1' || '0' }}
-          VTA_WINDOW_SECONDS: ${{ github.event.inputs.preview_seconds || ((github.event.inputs.dry_run == 'true' || vars.VTA_APPROVED != 'true') && '10' || vars.VTA_WINDOW_SECONDS || '52') }}
-          VTA_WINDOW_MIN_SECONDS: ${{ github.event.inputs.preview_seconds || ((github.event.inputs.dry_run == 'true' || vars.VTA_APPROVED != 'true') && '10' || vars.VTA_WINDOW_MIN_SECONDS || '50') }}
-          VTA_WINDOW_MAX_SECONDS: ${{ github.event.inputs.preview_seconds || ((github.event.inputs.dry_run == 'true' || vars.VTA_APPROVED != 'true') && '10' || vars.VTA_WINDOW_MAX_SECONDS || '55') }}
+          DRY_RUN: ${{ (github.event.inputs.dry_run == 'true' || vars.VTA_APPROVED != 'true') && '1' || '0' }}
           YOUTUBE_PRIVACY_STATUS: ${{ vars.YOUTUBE_PRIVACY_STATUS || 'public' }}
           YTDLP_PLAYER_CLIENTS: ${{ vars.YTDLP_PLAYER_CLIENTS }}
           COBALT_API_URL: ${{ vars.COBALT_API_URL }}
@@ -107,7 +100,7 @@ jobs:
           POT_SERVER_HOME: ${{ github.workspace }}/tools/bgutil-ytdlp-pot-provider/server
         run: |
           set -euo pipefail
-          python -m vta.pipeline --source "${{ github.event.inputs.source || 'auto' }}" --github-output "$GITHUB_OUTPUT"
+          python -m vta.pipeline --source "${{ github.event.inputs.source || 'instagram' }}" --github-output "$GITHUB_OUTPUT"
 
       - name: Upload dry-run video for inspection
         if: success() && steps.run.outputs.dry_run == '1' && steps.run.outputs.skipped != '1'
