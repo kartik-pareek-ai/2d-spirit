@@ -27,20 +27,69 @@ def test_seen_key_is_stable_and_uses_url():
     assert a != ig.instagram_seen_key("https://example.com/r/2")
 
 
-def _fake_subprocess(stdout: str):
-    def run(*args, **kwargs):
-        return subprocess.CompletedProcess(args=args[0], returncode=0, stdout=stdout.encode(), stderr=b"")
+class _FakeResponse:
+    def __init__(self, status_code, payload):
+        self.status_code = status_code
+        self._payload = payload
+        self.headers = {"content-type": "application/json"}
 
-    return run
+    def json(self):
+        return self._payload
+
+    @property
+    def text(self):
+        return json.dumps(self._payload)
+
+
+def _fake_get(url, *args, **kwargs):
+    if "usernameinfo" in url:
+        return _FakeResponse(200, {"user": {"pk": "123"}})
+    if "web/search/topsearch" in url:
+        return _FakeResponse(200, {"users": []})
+    if "graphql/query" in url:
+        return _FakeResponse(
+            200,
+            {
+                "data": {
+                    "fetch__XDTUserDict": {
+                        "clips_connection": {
+                            "edges": [
+                                {
+                                    "node": {
+                                        "media": {
+                                            "code": "1",
+                                            "caption": {"text": "Katha episode"},
+                                            "video_duration": 45,
+                                        }
+                                    }
+                                },
+                                {
+                                    "node": {
+                                        "media": {
+                                            "code": "2",
+                                            "caption": {"text": "Dance"},
+                                            "video_duration": 90,
+                                        }
+                                    }
+                                },
+                            ]
+                        }
+                    }
+                }
+            },
+        )
+    if "web_profile_info" in url:
+        return _FakeResponse(200, {"data": {"user": {"id": "123"}}})
+    return _FakeResponse(404, {})
 
 
 def test_list_profile_reels_parses_entries(settings, tmp_path, monkeypatch):
-    payload = (
-        '{"id":"1","title":"Katha episode","duration":45,"url":"https://www.instagram.com/reel/1/"}\n'
-        '{"id":"2","title":"Dance","duration":90,"url":"https://www.instagram.com/reel/2/"}\n'
-    )
-    monkeypatch.setattr(subprocess, "run", _fake_subprocess(payload))
-    reels = ig.list_profile_reels("https://www.instagram.com/p/", env={}, limit=10)
+    monkeypatch.setattr(ig.requests, "get", _fake_get)
+    env = {"YTDLP_COOKIES": "sessionid\tfoo\n".replace("\n", "\n")}
+    # Provide a minimal Netscape cookie line.
+    cookie_line = "# Netscape\n.instagram.com\tTRUE\t/\tTRUE\t0\tsessionid\tabc\n"
+    env = {"YTDLP_COOKIES": cookie_line}
+    reels = ig.list_profile_reels("https://www.instagram.com/p/", env=env, limit=10)
     assert [r.source_id for r in reels] == ["1", "2"]
     assert reels[0].duration_hint == 45
     assert reels[1].duration_hint == 90
@@ -104,8 +153,7 @@ def test_random_profile_choice_uses_one_profile(monkeypatch):
     profiles = ["a", "b", "c"]
     candidates = ig.instagram_candidates([], profiles=profiles, env={}, rng=random.Random(0))
     assert len(calls) == 1
-    assert calls[0] in profiles
-    assert candidates[0].kind == "profile"
+    assert calls[0] in profiles    assert candidates[0].kind == "profile"
 
 
 def test_backup_links_stay_in_candidates_after_profile_limit(monkeypatch):
@@ -119,7 +167,7 @@ def test_backup_links_stay_in_candidates_after_profile_limit(monkeypatch):
         )
         for n in range(3)
     ]
-    monkeypatch.setattr(ig, "list_profile_reels", lambda *a, **k: list(reels))
+    monkeypatch.setattr(ig, "list_profile_reels", lambda *a, o*k: list(reels))
     backup = "https://www.instagram.com/reel/backup/"
     candidates = ig.instagram_candidates(
         [],
