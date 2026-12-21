@@ -112,6 +112,8 @@ def test_fetch_pixabay_error_does_not_leak_api_key():
 
     with pytest.raises(StockError) as excinfo:
         fetch_pixabay("SECRET_KEY", "autumn leaves", http_get=fake_get)
+    with pytest.raises(StockError) as excinfo:
+        fetch_pixabay("SECRET_KEY", "autumn leaves", http_get=fake_get)
     message = str(excinfo.value)
     assert "SECRET_KEY" not in message
     assert "https://pixabay.com/api/videos/" in message
@@ -121,10 +123,10 @@ def test_backup_metadata_includes_source_url_credit():
     backup = SourceItem(
         key="url:1",
         kind="backup",
-        url="https://www.instagram.com/reel/abc/",
-        page_url="https://www.instagram.com/reel/abc/",
-        credit="Credit: Instagram backup link",
+        url="https://www.instagram.com/twistverse.studio/reel/abc/",
+        page_url="https://www.instagram.com/twistverse.studio/reel/abc/",
+        credit="Credit: @twistverse.studio",
     )
     meta = build_metadata(backup, "Original", 15.0)
-    assert "Source: https://www.instagram.com/reel/abc/" in meta.description
-    assert "Source: https://www.instagram.com/reel/abc/" in meta.caption
+    assert "Source: https://www.instagram.com/twistverse.studio/reel/abc/" in meta.description
+    assert "Source: https://www.instagram.com/twistverse.studio/reel/abc/" in meta.caption
