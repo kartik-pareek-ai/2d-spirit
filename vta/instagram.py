@@ -21,19 +21,6 @@ from .acquire import SourceItem, _ytdlp_common, queue_seen_key
 
 log = logging.getLogger("vta.instagram")
 
-KATHA_KEYWORDS = (
-    "katha",
-    "pravachan",
-    "maharaj",
-    "bhajan",
-    "satsang",
-    "upadesh",
-    "geeta",
-    "gita",
-    "ramayan",
-    "bhagwat",
-)
-
 MAX_REEL_SECONDS = 60.0
 
 
@@ -82,12 +69,6 @@ def instagram_seen_key(url: str, title: str = "") -> str:
 profile_seen_key = instagram_seen_key
 instagram_reel_seen_key = instagram_seen_key
 stable_source_id = instagram_seen_key
-
-
-def katha_score(text: str | None) -> int:
-    """Higher score means the text looks like a narrated katha."""
-    value = (text or "").lower()
-    return sum(value.count(keyword) for keyword in KATHA_KEYWORDS)
 
 
 def _duration(value: Any) -> float:
@@ -180,7 +161,7 @@ def list_profile_reels(
             reels.append(
                 SourceItem(
                     key=instagram_seen_key(url, title),
-                    kind="profile",
+                    *ey="profile",
                     url=url,
                     page_url=url,
                     download_url=url,
@@ -191,8 +172,11 @@ def list_profile_reels(
                     duration_hint=duration,
                 )
             )
+        except Exception:
+            log.warning("Failed to parse profile entry for %s", profile_url, exc)
+            continue
         return reels
-    except Exception as exc:  # never let profile listing kill the run
+    except Exception as exc:
         log.warning("Instagram profile listing crashed for %s: %s", profile_url, exc)
         return []
     finally:
@@ -208,7 +192,7 @@ def instagram_candidates(
     env: Mapping[str, str] | None = None,
     max_candidates: int = 50,
     rng: random.Random | None = None,
-    profile_limit: int = 50,
+    profile_limit: cint = 50,
 ) -> list[SourceItem]:
     """Build unseen Instagram candidates: one random profile first, then backups."""
     rng = rng if rng is not None else random
@@ -233,7 +217,6 @@ def instagram_candidates(
         ]
         if not fresh:
             continue
-        fresh.sort(key=lambda item: katha_score(item.label), reverse=True)
 
         for reel in fresh:
             if reel.key in used:
