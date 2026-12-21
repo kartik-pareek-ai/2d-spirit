@@ -1,1 +1,90 @@
-bmFtZTogRGlhZ25vc2UgSW5zdGFncmFtIExpc3RpbmcKb246CiAgd29ya2Zsb3dfZGlzcGF0Y2g6CiAgICBpbnB1dHM6CiAgICAgIHVzZXJuYW1lOgogICAgICAgIGRlc2NyaXB0aW9uOiAiSW5zdGFncmFtIHVzZXJuYW1lIHRvIHRlc3QiCiAgICAgICAgZGVmYXVsdDogImluc3RhZ3JhbSIKICAgICAgICB0eXBlOiBzdHJpbmcKam9iczoKICBkaWFnbm9zZToKICAgIHJ1bnMtb246IHVidW50dS1sYXRlc3QKICAgIHRpbWVvdXQtbWludXRlczogMzAKICAgIHN0ZXBzOgogICAgICAtIHVzZXM6IGFjdGlvbnMvY2hlY2tvdXRAdjQKICAgICAgLSB1c2VzOiBhY3Rpb25zL3NldHVwLXB5dGhvbkB2NQogICAgICAgIHdpdGg6CiAgICAgICAgICBweXRob24tdmVyc2lvbjogIjMuMTIiCiAgICAgIC0gbmFtZTogSW5zdGFsbCBkZXBzCiAgICAgICAgcnVuOiBwaXAgaW5zdGFsbCByZXF1ZXN0cwogICAgICAtIG5hbWU6IFdyaXRlIGNvb2tpZXMKICAgICAgICBlbnY6CiAgICAgICAgICBZVERMUF9DT09LSUVTX0I2NDogJHt7IHNlY3JldHMuWVRETFBfQ09PS0lFU19CNjQgfX0KICAgICAgICAgIFlURExQX0NPT0tJRVM6ICR7eyBzZWNyZXRzLllURExQX0NPT0tJRVMgfX0KICAgICAgICBydW46IHwKICAgICAgICAgIHB5dGhvbiAtIDw8J1BZJwogICAgICAgICAgaW1wb3J0IGJhc2U2NCwgb3MsIHBhdGhsaWIKICAgICAgICAgIGI2ND1vcy5lbnZpcm9uLmdldCgiWVRETFBfQ09PS0lFU19CNjQiLCIiKS5zdHJpcCgpCiAgICAgICAgICByYXc9b3MuZW52aXJvbi5nZXQoIllURExQX0NPT0tJRVMiLCIiKQogICAgICAgICAgZGF0YT1iYXNlNjQuYjY0ZGVjb2RlKGI2NCkgaWYgYjY0IGVsc2UgKHJhdy5lbmNvZGUoKSBpZiByYXcuc3RyaXAoKSBlbHNlIGIiIikKICAgICAgICAgIHBhdGhsaWIuUGF0aCgiL3RtcC9jb29raWVzLnR4dCIpLndyaXRlX2J5dGVzKGRhdGEpCiAgICAgICAgICBwcmludCgiY29va2llIGJ5dGVzIiwgbGVuKGRhdGEpKQogICAgICAgICAgUFkKICAgICAgLSBuYW1lOiBQcm9iZSBlbmRwb2ludHMKICAgICAgICBlbnY6CiAgICAgICAgICBVU0VSTkFNRTogJHt7IGdpdGh1Yi5ldmVudC5pbnB1dHMudXNlcm5hbWUgfX0KICAgICAgICBydW46IHwKICAgICAgICAgIGNhdCA+IC90bXAvZGlhZzIucHkgPDwnUFknCiAgICAgICAgICBpbXBvcnQgb3MsIGpzb24sIHRpbWUsIHJlcXVlc3RzCiAgICAgICAgICB1c2VybmFtZSA9IG9zLmVudmlyb25bIlVTRVJOQU1FIl0uc3RyaXAoKS5sc3RyaXAoIkAiKQogICAgICAgICAgY29va2llX3RleHQgPSBvcGVuKCIvdG1wL2Nvb2tpZXMudHh0IikucmVhZCgpCiAgICAgICAgICBjb29raWVzID0ge30KICAgICAgICAgIGZvciBsaW5lIGluIGNvb2tpZV90ZXh0LnNwbGl0bGluZXMoKToKICAgICAgICAgICAgICBsaW5lPWxpbmUuc3RyaXAoKQogICAgICAgICAgICAgIGlmIG5vdCBsaW5lIG9yIGxpbmUuc3RhcnRzd2l0aCgiIyIpOiBjb250aW51ZQogICAgICAgICAgICAgIHBhcnRzPWxpbmUuc3BsaXQoIlx0IikKICAgICAgICAgICAgICBpZiBsZW4ocGFydHMpPj03OiBjb29raWVzW3BhcnRzWzVdXSA9IHBhcnRzWzZdCiAgICAgICAgICBwcmludCgiY29va2llczoiLCBsaXN0KGNvb2tpZXMua2V5cygpKSkKICAgICAgICAgIHVhX3dlYiA9ICJNb3ppbGxhLzUuMCAoV2luZG93cyBOVCAxMC4wOyBXaW42NDsgeDY0KSBBcHBsZVdlYktpdC81MzcuMzYgKEtIVE1MLCBsaWtlIEdlY2tvKSBDaHJvbWUvMTI3LjAuMC4wIFNhZmFyaS81MzcuMzYiCiAgICAgICAgICB1YV9tb2JpbGUgPSAiSW5zdGFncmFtIDI3NS4wLjAuMjcuOTggQW5kcm9pZCAoMzMvMTM7IDQyMGRwaTsgMTA4MHgyNDAwOyBzYW1zdW5nOyBTTS1HOTkxQjsgbzFzOyBleHlub3MyMTAwOyBlbl9VUzsgNDU4MjI5MjU4KSIKICAgICAgICAgICMgMS4gdG9wc2VhcmNoCiAgICAgICAgICB0cnk6CiAgICAgICAgICAgICAgciA9IHJlcXVlc3RzLmdldCgiaHR0cHM6Ly93d3cuaW5zdGFncmFtLmNvbS93ZWIvc2VhcmNoL3RvcHNlYXJjaC8iLCBwYXJhbXM9eyJxdWVyeSI6IHVzZXJuYW1lfSwgaGVhZGVycz17IlVzZXItQWdlbnQiOiB1YV93ZWIsICJ4LWlnLWFwcC1pZCI6IjkzNjYxOTc0MzM5MjQ1OSJ9LCBjb29raWVzPWNvb2tpZXMsIHRpbWVvdXQ9MzApCiAgICAgICAgICAgICAgcHJpbnQoInRvcHNlYXJjaCBzdGF0dXMiLCByLnN0YXR1c19jb2RlKQogICAgICAgICAgICAgIGRhdGEgPSByLmpzb24oKSBpZiByLmhlYWRlcnMuZ2V0KCJjb250ZW50LXR5cGUiLCIiKS5zdGFydHN3aXRoKCJhcHBsaWNhdGlvbi9qc29uIikgZWxzZSB7fQogICAgICAgICAgICAgIHVzZXJzID0gZGF0YS5nZXQoInVzZXJzIikgb3IgW10KICAgICAgICAgICAgICBwcmludCgidG9wc2VhcmNoIHVzZXJzOiIsIFsodS5nZXQoInVzZXIiLHt9KS5nZXQoInVzZXJuYW1lIiksIHUuZ2V0KCJ1c2VyIix7fSkuZ2V0KCJwayIpKSBmb3IgdSBpbiB1c2Vyc1s6NV1dKQogICAgICAgICAgICAgIHVpZCA9IE5vbmUKICAgICAgICAgICAgICBmb3IgdSBpbiB1c2VyczoKICAgICAgICAgICAgICAgICAgaWYgdS5nZXQoInVzZXIiLHt9KS5nZXQoInVzZXJuYW1lIiwiIikubG93ZXIoKSA9PSB1c2VybmFtZS5sb3dlcigpOgogICAgICAgICAgICAgICAgICAgICAgdWlkID0gdVsidXNlciJdLmdldCgicGsiKSBvciB1WyJ1c2VyIl0uZ2V0KCJpZCIpCiAgICAgICAgICAgICAgICAgICAgICBicmVhawogICAgICAgICAgICAgIGlmIHVpZCBpcyBOb25lIGFuZCB1c2VyczoKICAgICAgICAgICAgICAgICAgdWlkID0gdXNlcnNbMF0uZ2V0KCJ1c2VyIix7fSkuZ2V0KCJwayIpIG9yIHVzZXJzWzBdLmdldCgidXNlciIse30pLmdldCgiaWQiKQogICAgICAgICAgICAgIHByaW50KCJyZXNvbHZlZCB1aWQ6IiwgdWlkKQogICAgICAgICAgZXhjZXB0IEV4Y2VwdGlvbiBhcyBlOgogICAgICAgICAgICAgIHByaW50KCJ0b3BzZWFyY2ggZXJyIiwgdHlwZShlKS5fX25hbWVfXywgc3RyKGUpWzozMDBdKQogICAgICAgICAgICAgIHVpZD1Ob25lCiAgICAgICAgICAjIDIuIG1vYmlsZSB1c2VybmFtZWluZm8KICAgICAgICAgIHRyeToKICAgICAgICAgICAgICByID0gcmVxdWVzdHMuZ2V0KGYiaHR0cHM6Ly9pLmluc3RhZ3JhbS5jb20vYXBpL3YxL3VzZXJzL3t1c2VybmFtZX0vdXNlcm5hbWVpbmZvLyIsIGhlYWRlcnM9eyJVc2VyLUFnZW50IjogdWFfbW9iaWxlfSwgY29va2llcz1jb29raWVzLCB0aW1lb3V0PTMwKQogICAgICAgICAgICAgIHByaW50KCJtb2JpbGUgdXNlcm5hbWVpbmZvIHN0YXR1cyIsIHIuc3RhdHVzX2NvZGUpCiAgICAgICAgICAgICAgcHJpbnQoci50ZXh0Wzo1MDBdKQogICAgICAgICAgICAgIGlmIHIuc3RhdHVzX2NvZGU9PTIwMDoKICAgICAgICAgICAgICAgICAgdWlkID0gci5qc29uKCkuZ2V0KCJ1c2VyIix7fSkuZ2V0KCJwayIpCiAgICAgICAgICAgICAgICAgIHByaW50KCJtb2JpbGUgdWlkOiIsIHVpZCkKICAgICAgICAgIGV4Y2VwdCBFeGNlcHRpb24gYXMgZToKICAgICAgICAgICAgICBwcmludCgibW9iaWxlIGVyciIsIHR5cGUoZSkuX19uYW1lX18sIHN0cihlKVs6MzAwXSkKICAgICAgICAgICMgMy4gd2ViX3Byb2ZpbGVfaW5mbyBhZnRlciBkZWxheQogICAgICAgICAgdGltZS5zbGVlcCg1KQogICAgICAgICAgdHJ5OgogICAgICAgICAgICAgIHIgPSByZXF1ZXN0cy5nZXQoImh0dHBzOi8vd3d3Lmluc3RhZ3JhbS5jb20vYXBpL3YxL3VzZXJzL3dlYl9wcm9maWxlX2luZm8vIiwgcGFyYW1zPXsidXNlcm5hbWUiOiB1c2VybmFtZX0sIGhlYWRlcnM9eyJVc2VyLUFnZW50IjogdWFfd2ViLCAieC1pZy1hcHAtaWQiOiI5MzY2MTk3NDMzOTI0NTkifSwgY29va2llcz1jb29raWVzLCB0aW1lb3V0PTMwKQogICAgICAgICAgICAgIHByaW50KCJ3ZWJfcHJvZmlsZV9pbmZvIHN0YXR1cyIsIHIuc3RhdHVzX2NvZGUpCiAgICAgICAgICAgICAgcHJpbnQoci50ZXh0Wzo4MDBdKQogICAgICAgICAgZXhjZXB0IEV4Y2VwdGlvbiBhcyBlOgogICAgICAgICAgICAgIHByaW50KCJ3ZWJfcHJvZmlsZV9pbmZvIGVyciIsIHR5cGUoZSkuX19uYW1lX18sIHN0cihlKVs6MzAwXSkKICAgICAgICAgICMgNC4gaWYgdWlkLCByZWVscyBkb2NfaWQgdmlhIHJlcXVlc3RzIChpbnN0YWxvYWRlciBub3QgaW5zdGFsbGVkPyB3ZSBjYW4gcGlwPyBubykgc2tpcAogICAgICAgICAgaWYgdWlkOgogICAgICAgICAgICAgIHByaW50KCJVSURfRk9SX1JFRUxTIiwgdWlkKQogICAgICAgICAgUFkKICAgICAgICAgIHB5dGhvbiAvdG1wL2RpYWcyLnB5Cg==
+name: Diagnose Instagram Listing
+on:
+  workflow_dispatch:
+    inputs:
+      username:
+        description: "Instagram username to test"
+        default: "instagram"
+        type: string
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install deps
+        run: pip install requests
+      - name: Write cookies
+        env:
+          YTDLP_COOKIES_B64: ${{ secrets.YTDLP_COOKIES_B64 }}
+          YTDLP_COOKIES: ${{ secrets.YTDLP_COOKIES }}
+        run: |
+          python - <<'PY'
+          import base64, os, pathlib
+          b64=os.environ.get("YTDLP_COOKIES_B64","").strip()
+          raw=os.environ.get("YTDLP_COOKIES","")
+          data=base64.b64decode(b64) if b64 else (raw.encode() if raw.strip() else b"")
+          pathlib.Path("/tmp/cookies.txt").write_bytes(data)
+          print("cookie bytes", len(data))
+          PY
+      - name: Probe endpoints
+        env:
+          USERNAME: ${{ github.event.inputs.username }}
+        run: |
+          cat > /tmp/diag2.py <<'PY'
+          import os, json, time, requests
+          username = os.environ["USERNAME"].strip().lstrip("@")
+          cookie_text = open("/tmp/cookies.txt").read()
+          cookies = {}
+          for line in cookie_text.splitlines():
+              line=line.strip()
+              if not line or line.startswith("#"): continue
+              parts=line.split("\t")
+              if len(parts)>=7: cookies[parts[5]] = parts[6]
+          print("cookies:", list(cookies.keys()))
+          ua_web = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36"
+          ua_mobile = "Instagram 275.0.0.27.98 Android (33/13; 420dpi; 1080x2400; samsung; SM-G991B; o1s; exynos2100; en_US; 458229258)"
+          # 1. topsearch
+          try:
+              r = requests.get("https://www.instagram.com/web/search/topsearch/", params={"query": username}, headers={"User-Agent": ua_web, "x-ig-app-id":"936619743392459"}, cookies=cookies, timeout=30)
+              print("topsearch status", r.status_code)
+              data = r.json() if r.headers.get("content-type","").startswith("application/json") else {}
+              users = data.get("users") or []
+              print("topsearch users:", [(u.get("user",{}).get("username"), u.get("user",{}).get("pk")) for u in users[:5]])
+              uid = None
+              for u in users:
+                  if u.get("user",{}).get("username","").lower() == username.lower():
+                      uid = u["user"].get("pk") or u["user"].get("id")
+                      break
+              if uid is None and users:
+                  uid = users[0].get("user",{}).get("pk") or users[0].get("user",{}).get("id")
+              print("resolved uid:", uid)
+          except Exception as e:
+              print("topsearch err", type(e).__name__, str(e)[:300])
+              uid=None
+          # 2. mobile usernameinfo
+          try:
+              r = requests.get(f"https://i.instagram.com/api/v1/users/{username}/usernameinfo/", headers={"User-Agent": ua_mobile}, cookies=cookies, timeout=30)
+              print("mobile usernameinfo status", r.status_code)
+              print(r.text[:500])
+              if r.status_code==200:
+                  uid = r.json().get("user",{}).get("pk")
+                  print("mobile uid:", uid)
+          except Exception as e:
+              print("mobile err", type(e).__name__, str(e)[:300])
+          # 3. web_profile_info after delay
+          time.sleep(5)
+          try:
+              r = requests.get("https://www.instagram.com/api/v1/users/web_profile_info/", params={"username": username}, headers={"User-Agent": ua_web, "x-ig-app-id":"936619743392459"}, cookies=cookies, timeout=30)
+              print("web_profile_info status", r.status_code)
+              print(r.text[:800])
+          except Exception as e:
+              print("web_profile_info err", type(e).__name__, str(e)[:300])
+          # 4. if uid, reels doc_id via requests (instaloader not installed? we can pip? no) skip
+          if uid:
+              print("UID_FOR_REELS", uid)
+          PY
+          python /tmp/diag2.py
