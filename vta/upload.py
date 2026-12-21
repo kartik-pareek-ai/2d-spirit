@@ -256,7 +256,7 @@ def upload_youtube(
             timeout=60,
         )
     except requests.RequestException as exc:
-        raise UploadError(f"YouTube resumable session failed: {str(exc)[:200]}") from exc
+        raise UploadError(f"YouTube resumable session request failed: {str(exc)[:200]}") from exc
     if session_response.status_code not in (200, 201):
         raise UploadError(
             f"YouTube resumable session failed (HTTP {session_response.status_code}): "
@@ -264,7 +264,7 @@ def upload_youtube(
         )
     upload_url = session_response.headers.get("Location") or session_response.headers.get("location")
     if not upload_url:
-        raise UploadError("YouTube resumable session failed: no Location header")
+        raise UploadError("YouTube resumable session response had no Location header")
 
     try:
         with video_path.open("rb") as handle:
@@ -282,14 +282,14 @@ def upload_youtube(
     if upload_response.status_code not in (200, 201):
         raise UploadError(
             f"YouTube resumable session failed (HTTP {upload_response.status_code}): "
-            f"{session_response.text[:300]}"
+            f"{upload_response.text[:300]}"
         )
     try:
         video_id = str(upload_response.json()["id"])
     except Exception as exc:
-        raise UploadError(f"YouTube upload response had no video id: {exc}")
+        raise UploadError(f"YouTube upload response had no video id: {exc}") from exc
     url = YOUTUBE_SHORTS_URL.format(video_id=video_id)
-    log.info("[UPLOAD] YouTube Short published: id=%s privacy=%s url=%s", video_id, url)
+    log.info("[UPLOAD] YouTube Short published: id=%s privacy=%s url=%s", video_id, privacy, url)
     return UploadResult(
         platform="youtube",
         status="uploaded",
@@ -364,7 +364,7 @@ def upload_instagram(
         raise UploadError(f"Instagram container request failed: {str(exc)[:200]}") from exc
     if create_response.status_code != 200:
         raise UploadError(
-            f"Instagram container request failed (HTTP {create_response.status_code}): "
+            f"Instagram container create failed (HTTP {create_response.status_code}): "
             f"{create_response.text[:300]}"
         )
     try:
@@ -377,7 +377,7 @@ def upload_instagram(
     for attempt in range(1, attempts + 1):
         try:
             status_response = requests.get(
-                f"{base}/{ig_user_id}/media/{creation_id}",
+                f"{base}/{creation_id}",
                 headers=auth_headers,
                 params={"fields": "status_code,status"},
                 timeout=40,
@@ -390,7 +390,7 @@ def upload_instagram(
         if status_response.status_code != 200:
             raise UploadError(
                 f"Instagram status poll failed (HTTP {status_response.status_code}): "
-                f"{session_response.text[:300]}"
+                f"{status_response.text[:300]}"
             )
         payload = status_response.json()
         status = str(payload.get("status_code") or "").upper()
@@ -496,7 +496,7 @@ def upload_all(
                     "(provided automatically by GitHub Actions)"
                 )
             store = release_store_factory(token, repo)
-            store.create_and_upload(video_path)
+            asset = store.create_and_upload(video_path)
             log.info("Using temporary public asset URL for Instagram (will be deleted after upload)")
             results.append(upload_instagram(video_path, metadata, asset.public_url, settings, env))
         except Exception as exc:
