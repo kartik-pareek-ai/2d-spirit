@@ -141,7 +141,7 @@ def build_metadata(
         else:
             title = f"Anime {query_title} #Shorts"
     else:
-        title = "Anime Style Edit #Shorts"
+        title = (getattr(source, "title", "") or "").strip() or "Anime Style Edit #Shorts"
     title = title[:100]
 
     credits: list[str] = []
@@ -151,14 +151,28 @@ def build_metadata(
         credits.append(source.page_url)
     elif source.page_url and source.kind == "queue":
         credits.append(f"Source: {source.page_url}")
-    credit_line = ("\n" + " | ".join(credits)) if credits else ""
+    credit_line = "\n".join(credits)
 
-    description = (
-        f"Original audio. No voice generated.{credit_line}\n#shorts #reels"
-    )[:5000]
-    caption = (
-        f"{title}\n\nOriginal audio.{credit_line}\n#shorts #reels"
-    )[:2200]
+    original_text = str(getattr(source, "description", "") or getattr(source, "title", "") or "").strip()
+    if original_text and original_text == title:
+        # avoid duplicating the title when no separate caption exists
+        original_text = ""
+
+    desc_parts: list[str] = []
+    if original_text:
+        desc_parts.append(original_text)
+    if credit_line:
+        desc_parts.append(credit_line)
+    desc_parts.append("#shorts #reels")
+    description = "\n\n".join(desc_parts)[:5000]
+
+    caption_parts: list[str] = [title, ""]
+    if original_text:
+        caption_parts.append(original_text)
+    if credit_line:
+        caption_parts.append(credit_line)
+    caption_parts.append("#shorts #reels")
+    caption = "\n\n".join(caption_parts)[:2200]
     return UploadMetadata(title=title, description=description, caption=caption, tags=list(YOUTUBE_TAGS))
 
 
@@ -295,7 +309,7 @@ def _graph_base(env: Mapping[str, str] | None) -> tuple[str, str]:
 
 
 def _poll_settings(env: Mapping[str, str] | None) -> tuple[int, float]:
-    attempts = max(1, int(_get_env(env, "IG_POLL_ATTEMPTS", "30") or "30"))
+    attempts = max(1, int(_get_env(env, "IG_POLL_INTERVAL", "30") or "30"))
     interval = max(0.0, float(_get_env(env, "IG_POLL_INTERVAL", "10") or "10"))
     return attempts, interval
 
@@ -416,7 +430,7 @@ def upload_instagram(
     permalink: str | None = None
     try:
         permalink_response = requests.get(
-            f"{base}/{media_id}",
+            f"{base}/{ig_user_id}/media/{media_id}",
             headers=auth_headers,
             params={"fields": "permalink"},
             timeout=30,
