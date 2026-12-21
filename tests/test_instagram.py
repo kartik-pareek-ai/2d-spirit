@@ -79,7 +79,22 @@ def _fake_get(url, *args, **kwargs):
             },
         )
     if "web_profile_info" in url:
-        return _FakeResponse(200, {"data": {"user": {"id": "123"}}})
+        return _FakeResponse(
+            200,
+            {
+                "data": {
+                    "user": {
+                        "id": "123",
+                        "edge_owner_to_timeline_media": {
+                            "edges": [
+                                {"node": {"media": {"code": "1", "caption": {"text": "Katha episode"}, "video_duration": 45}}},
+                                {"node": {"media": {"code": "2", "caption": {"text": "Dance"}, "video_duration": 90}}},
+                            ]
+                        },
+                    }
+                }
+            },
+        )
     return _FakeResponse(404, {})
 
 

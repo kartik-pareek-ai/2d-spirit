@@ -115,10 +115,28 @@ class RunResult:
                 from . import instagram as _ig
 
                 listing_error = _ig.get_last_profile_listing_error()
+                probe = _ig.get_last_probe_results()
             except Exception:
                 listing_error = ""
+                probe = {}
             if listing_error:
                 report["profile_listing_error"] = listing_error
+            if probe:
+                # Compact probe summary (no cookie values).
+                compact = {
+                    "cookies": probe.get("cookies", {}),
+                    "endpoints": [
+                        {
+                            "name": e.get("name"),
+                            "status": e.get("status"),
+                            "pk": e.get("pk"),
+                            "media_count": len(e.get("medias") or []),
+                            "body": (e.get("body") or "")[:120],
+                        }
+                        for e in (probe.get("endpoints") or [])
+                    ],
+                }
+                report["instagram_probe"] = compact
         return report
 
 
