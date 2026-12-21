@@ -69,3 +69,24 @@ def test_instagram_mode_uses_the_queue_when_profiles_are_empty(settings, monkeyp
 def test_instagram_is_the_default_source_mode():
     parser = pipeline._build_parser()
     assert parser.parse_args([]).source == "instagram"
+
+
+def test_instagram_mode_uses_backup_links_when_profiles_are_empty(settings, monkeypatch, tmp_path):
+    profile_file = tmp_path / "profile_links.txt"
+    profile_file.write_text("# empty\n", encoding="utf-8")
+    backup_file = tmp_path / "backup_links.txt"
+    backup_file.write_text(
+        "# backups\nhttps://www.instagram.com/reel/backup1/\n", encoding="utf-8"
+    )
+    import dataclasses
+
+    real = dataclasses.replace(
+        settings, profile_links_file=profile_file, backup_links_file=backup_file
+    )
+    monkeypatch.setattr(pipeline.instagram_mod, "list_profile_reels", lambda *a, **k: [])
+    candidates, mode = pipeline.resolve_candidates(
+        real, "instagram", None, _seen(real), env={}, day=date(2026, 12, 21)
+    )
+    assert mode == "backup"
+    assert [c.url for c in candidates] == ["https://www.instagram.com/reel/backup1/"]
+    assert candidates[0].kind == "backup"

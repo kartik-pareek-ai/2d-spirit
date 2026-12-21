@@ -106,3 +106,27 @@ def test_random_profile_choice_uses_one_profile(monkeypatch):
     assert len(calls) == 1
     assert calls[0] in profiles
     assert candidates[0].kind == "profile"
+
+
+def test_backup_links_stay_in_candidates_after_profile_limit(monkeypatch):
+    reels = [
+        ig.SourceItem(
+            key=f"ig:{n}",
+            kind="profile",
+            url=f"https://www.instagram.com/reel/{n}/",
+            page_url=f"https://www.instagram.com/reel/{n}/",
+            label=f"reel {n}",
+        )
+        for n in range(3)
+    ]
+    monkeypatch.setattr(ig, "list_profile_reels", lambda *a, **k: list(reels))
+    backup = "https://www.instagram.com/reel/backup/"
+    candidates = ig.instagram_candidates(
+        [],
+        profiles=["https://www.instagram.com/p/"],
+        backup_links=[backup],
+        env={},
+        max_candidates=2,
+    )
+    assert [c.kind for c in candidates] == ["profile", "profile", "backup"]
+    assert candidates[-1].key == queue_seen_key(backup)

@@ -259,11 +259,11 @@ def resolve_candidates(
     # Instagram profile/backup mode (manual queue is already handled above).
     if source_mode in ("auto", "queue", "profile", "instagram", "backup"):
         profiles = []
-        backups = []
         if source_mode != "backup":
             profiles = instagram_mod.load_profile_links(settings.profile_links_file)
-        if source_mode in ("auto", "backup"):
-            backups = instagram_mod.load_backup_links(settings.backup_links_file)
+        # Backup links are the fallback for every Instagram mode: when no
+        # unseen profile reel can be listed or downloaded, they are tried next.
+        backups = instagram_mod.load_backup_links(settings.backup_links_file)
         try:
             items = instagram_mod.instagram_candidates(
                 seen.keys,
@@ -277,7 +277,9 @@ def resolve_candidates(
         except Exception as exc:
             raise PipelineError(str(exc)) from exc
         if items:
-            return items, "profile" if source_mode != "backup" else "backup"
+            if source_mode == "backup" or all(item.kind == "backup" for item in items):
+                return items, "backup"
+            return items, "profile"
         log.info("[SOURCE] no unseen Instagram sources; falling back to the next source")
         if source_mode in ("profile", "instagram", "backup"):
             fallback = _queue_candidate(settings, log_prefix="[SOURCE] ")

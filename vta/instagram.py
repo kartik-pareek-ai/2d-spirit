@@ -268,6 +268,10 @@ def instagram_candidates(
         # Use one randomly chosen profile per run; backups are the fallback.
         break
 
+    # Backup links stay behind the profile reels: they are tried only when
+    # every profile candidate fails to download or upload.
+    backup_count = 0
+    backup_limit = max(1, int(max_candidates))
     for link in backup_links or []:
         url = str(link).strip()
         if not url:
@@ -290,10 +294,11 @@ def instagram_candidates(
                 duration_hint=0.0,
             )
         )
-        if len(candidates) >= max_candidates:
+        backup_count += 1
+        if backup_count >= backup_limit:
             break
 
-    return candidates[: max(1, int(max_candidates))]
+    return candidates
 
 
 # Compatibility aliases for tests or callers using other names.
