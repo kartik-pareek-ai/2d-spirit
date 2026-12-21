@@ -16,15 +16,6 @@ on:
         type: choice
         default: "false"
         options: ["false", "true"]
-      style:
-        description: "Animation style; cartoon selects dedicated 2D CartoonGAN"
-        type: choice
-        default: default
-        options: [default, hayao, shinkai, jp_face, cartoon]
-      smoothing:
-        description: "Previous-frame blend 0-0.6; empty = repo variable VTA_SMOOTHING (or 0.25)"
-        type: string
-        default: ""
       preview_seconds:
         description: "Review preview length in positive seconds; empty = 10 when dry_run=true, else normal window. Also forces dry-run."
         type: string
@@ -84,12 +75,6 @@ jobs:
           npx tsc
           test -f build/generate_once.js
 
-      - name: Cache AnimeGANv3 models
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/vta-models
-          key: vta-models-v1-${{ runner.os }}-${{ hashFiles('vta/animate.py') }}
-
       - name: Reassemble sample fixture
         run: |
           set -euo pipefail
@@ -99,11 +84,7 @@ jobs:
       - name: Run pipeline
         id: run
         env:
-          # DRY_RUN=1 forces dry-run. Unset/0 still dry-runs any platform whose
-          # secrets are missing, and leaves state unchanged if no platform has keys.
           DRY_RUN: ${{ (github.event.inputs.dry_run == 'true' || github.event.inputs.preview_seconds != '' || vars.VTA_APPROVED != 'true') && '1' || '0' }}
-          VTA_STYLE: ${{ github.event.inputs.style != '' && github.event.inputs.style != 'default' && github.event.inputs.style || vars.VTA_STYLE || 'cartoon' }}
-          VTA_SMOOTHING: ${{ github.event.inputs.smoothing != '' && github.event.inputs.smoothing || vars.VTA_SMOOTHING || '0.25' }}
           VTA_WINDOW_SECONDS: ${{ github.event.inputs.preview_seconds || ((github.event.inputs.dry_run == 'true' || vars.VTA_APPROVED != 'true') && '10' || vars.VTA_WINDOW_SECONDS || '52') }}
           VTA_WINDOW_MIN_SECONDS: ${{ github.event.inputs.preview_seconds || ((github.event.inputs.dry_run == 'true' || vars.VTA_APPROVED != 'true') && '10' || vars.VTA_WINDOW_MIN_SECONDS || '50') }}
           VTA_WINDOW_MAX_SECONDS: ${{ github.event.inputs.preview_seconds || ((github.event.inputs.dry_run == 'true' || vars.VTA_APPROVED != 'true') && '10' || vars.VTA_WINDOW_MAX_SECONDS || '55') }}
