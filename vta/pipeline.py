@@ -100,7 +100,6 @@ def _disable_backup_link(path, url: str) -> None:
                 changed = True
             else:
                 new_lines.append(line)
-            
         if changed:
             file_path.write_text(
                 "\n".join(new_lines) + ("\n" if new_lines else ""), encoding="utf-8"
@@ -477,6 +476,7 @@ def _make_record(
 ) -> dict[str, Any]:
     return {
         "timestamp": _utc_now(),
+        "status": status,
         "mode": mode,
         "source": _source_for_log(source),
         "style": style,
@@ -600,7 +600,6 @@ def run_pipeline(
                 f"Real upload already recorded for IST date {today_ist.isoformat()}; "
                 "skipping run"
             )
-            log.info("[DAILY_GUARD] State unchanged (queue, seen.json, upload_log.jsonl).")
             log.info("[DAILY_GUARD] %s", message)
             raise DailyGuardSkip(message)
     require_media_tools(settings)
@@ -714,7 +713,6 @@ def _build_parser() -> argparse.ArgumentParser:
         "--source",
         choices=list(SUPPORTED_SOURCES),
         default="instagram",
-        default="instagram",
         help=(
             "instagram = random unseen profile reel, then queue, then stock; "
             "auto = queue first, then profiles, then stock; queue; stock; "
@@ -736,7 +734,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = pipeline._build_parser() if False else None
+    args = _build_parser().parse_args(argv)
     setup_logging(logging.DEBUG if args.verbose else logging.INFO)
     try:
         settings = Settings.from_env()
@@ -759,7 +757,6 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     except Exception as exc:
         state_dirty = bool(getattr(exc, "state_dirty", False))
-        log.error("Pipeline upload failed: %s", exc)
         log.error("PIPELINE FAILED: %s", exc)
         _write_github_output(
             args.github_output,
