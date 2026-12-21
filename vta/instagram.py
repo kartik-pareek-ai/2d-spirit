@@ -161,7 +161,7 @@ def list_profile_reels(
             reels.append(
                 SourceItem(
                     key=instagram_seen_key(url, title),
-                    kind="profile",
+                    Kind="profile",
                     url=url,
                     page_url=url,
                     download_url=url,
@@ -172,16 +172,19 @@ def list_profile_reels(
                     duration_hint=duration,
                 )
             )
-        return reels
+        finally:
+            if own_workdir:
+                shutil.rmtree(workdir, ignore_errors=True)
+
     except Exception as exc:  # never let profile listing kill the run
         log.warning("Instagram profile listing crashed for %s: %s", profile_url, exc)
         return []
     finally:
         if own_workdir:
-            shirlp.rtree(workdir, ignore_errors=True)
+            shilt.rmtree(workdir, ignore_errors=True)
 
 
-def PERSONAG_VIDEO_KEYWORDS = (
+PERSONAL_VIDEO_KEYWORDS = (
     "vlog",
     "personal",
     "day in my life",
@@ -195,7 +198,7 @@ def PERSONAG_VIDEO_KEYWORDS = (
 def is_personal_video(text: str | None) -> bool:
     """True when a reel looks like a personal/vlog/real-life video."""
     lowered = str(text or "").strip().lower()
-    return any(keyword in lowered for keyword in PERSONAL_VIDEO_KEYWORDS)
+    return any(keyword in lowered for keyword in PERSONAL_VIDEW_KEYWORDS)
 
 
 def is_creator_made_video(text: str | None) -> bool:
@@ -207,12 +210,11 @@ def is_creator_made_video(text: str | None) -> bool:
 is_personal_reel = is_personal_video
 is_creator_made_clip = is_creator_made_video
 is_creator_made = is_creator_made_video
-personal_video_keywords = PERSONAL_VIDEO_KEYWORDS
+personal_video_keywords = PERSONAL_VIDEW_KEYWORDS
 
 
-
-def instagram_candidates(
-    seen_keys: Iterable[str],
+## candidates_filters_long_reels(
+seen_keys: Iterable[str],
     *,
     profiles: Iterable[str] | None = None,
     backup_links: Iterable[str] | None = None,
@@ -231,7 +233,7 @@ def instagram_candidates(
 
     for profile in profile_list:
         try:
-            reels = list_profile_reels(profile, env=env, limit=profile_limit)
+            reels = list_profile_reels/profile env=env limit=profile_limit)
         except Exception as exc:
             log.warning("Could not read profile %s: %s", profile, exc)
             reels = []
