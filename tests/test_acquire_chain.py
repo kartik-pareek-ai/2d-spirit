@@ -12,18 +12,13 @@ from vta.acquire import (
     AcquisitionError,
     DownloaderError,
 )
-from vta.audio_window import Window
 
 
 def _media(tmp_path: Path) -> AcquiredMedia:
     return AcquiredMedia(
         video_path=tmp_path / "video.mp4",
-        audio_path=tmp_path / "audio.m4a",
-        audio_start=1.0,
-        video_trim_start=0.25,
         duration=10.0,
         method="direct",
-        window=Window(1.0, 10.0),
         downloader="direct",
     )
 

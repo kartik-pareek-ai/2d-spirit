@@ -501,16 +501,6 @@ def quality_gate(
         f"audio codec must be aac, got {media.audio_codec!r}",
     )
     check("faststart", bool(info["faststart"]), "moov atom is not before mdat (faststart missing)")
-    check(
-        "duration_under_60s",
-        settings.min_output_seconds <= media.duration < 60.0,
-        f"duration must be in [{settings.min_output_seconds}, 60)s, got {media.duration:.3f}s",
-    )
-    check(
-        "duration_le_max",
-        media.duration <= settings.max_output_seconds,
-        f"duration {media.duration:.3f}s exceeds far end of max {settings.max_output_seconds:.3f}s",
-    )
     duration_delta = abs(media.duration - expected_duration)
     info["expected_duration"] = round(expected_duration, 3)
     info["duration_delta"] = round(duration_delta, 3)
@@ -573,7 +563,7 @@ def audio_correlation(
     Used by the end-to-end test to prove the final video carries the original
     audio (AAC re-encode changes samples slightly, so use correlation, not equality).
     """
-    from .audio_window import ANALYSIS_SAMPLE_RATE, decode_audio_pcm
+    from .audio_pcm import ANALYSIS_SAMPLE_RATE, decode_audio_pcm
 
     src = decode_audio_pcm(settings.ffmpeg, original, sample_rate=ANALYSIS_SAMPLE_RATE)
     start_i = max(0, int(round(start * ANALYSIS_SAMPLE_RATE)))

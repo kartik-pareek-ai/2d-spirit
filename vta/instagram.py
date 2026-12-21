@@ -21,8 +21,6 @@ from .acquire import SourceItem, _ytdlp_common, queue_seen_key
 
 log = logging.getLogger("vta.instagram")
 
-MAX_REEL_SECONDS = 60.0
-
 
 def _profile_username(profile_url: str) -> str:
     """Extract the username from an Instagram profile URL."""
@@ -253,9 +251,7 @@ def instagram_candidates(
         fresh = [
             reel
             for reel in reels
-            if reel.key not in used
-            and (reel.duration_hint <= 0 or reel.duration_hint <= MAX_REEL_SECONDS)
-            and not is_personal_video(reel.label)
+            if reel.key not in used and not is_personal_video(reel.label)
         ]
         if not fresh:
             continue

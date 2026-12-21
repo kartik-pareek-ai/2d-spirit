@@ -33,7 +33,6 @@ def test_quality_gate_passes_valid_clip(make_clip, settings, tmp_path):
     assert gate.info["video_codec"] == "h264"
     assert gate.info["audio_codec"] == "aac"
     assert gate.info["faststart"] is True
-    assert gate.info["duration"] < 60.0
     assert gate.info["duration_delta"] <= 0.25
     assert gate.info["audio_max_db"] > -50.0
     assert gate.info["frame_count_sampled"] >= 3
@@ -76,27 +75,11 @@ def test_quality_gate_rejects_wrong_resolution_and_missing_audio(make_clip, sett
     assert gate.checks["video_codec_h264"] is True
 
 
-def test_quality_gate_rejects_60_seconds_or_more(make_clip, settings, tmp_path):
-    clip = make_clip(
-        tmp_path / "long.mp4",
-        duration=60.3,
-        width=180,
-        height=320,
-        preset="ultrafast",
-    )
-    gate = quality_gate(settings, clip, 60.3, workdir=tmp_path / "gate")
-    assert not gate.ok
-    assert gate.checks["duration_under_60s"] is False
-    assert gate.checks["duration_le_max"] is False
-    assert any("must be in" in error for error in gate.errors)
-
-
 def test_quality_gate_rejects_duration_mismatch(make_clip, settings, tmp_path):
     clip = make_clip(tmp_path / "short.mp4", duration=2.0, width=1080, height=1920)
     gate = quality_gate(settings, clip, 5.0, workdir=tmp_path / "gate")
     assert not gate.ok
     assert gate.checks["duration_matches_expected"] is False
-    assert gate.checks["duration_under_60s"] is True
 
 
 def test_quality_gate_rejects_missing_file(settings, tmp_path):
