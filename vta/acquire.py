@@ -69,6 +69,8 @@ class SourceItem:
     page_url: str = ""
     download_url: str = ""
     credit: str = ""
+    title: str = ""
+    description: str = ""
     query: str = ""
     source_id: str = ""
     label: str = ""
@@ -86,6 +88,8 @@ class SourceItem:
             "url": self.url,
             "page_url": self.page_url,
             "credit": self.credit,
+            "title": self.title,
+            "description": self.description,
             "query": self.query,
             "source_id": self.source_id,
             "label": self.label,
