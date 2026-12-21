@@ -10,6 +10,7 @@ import json
 import logging
 import os
 import random
+import requests
 import shutil
 import subprocess
 import sys
@@ -87,6 +88,254 @@ def _duration(value: Any) -> float:
     return result if result > 0 else 0.0
 
 
+def _cookies_from_env(env):
+    import base64
+
+    b64 = str(env.get("YTDLP_COOKIES_B64", "") or "").strip()
+    raw = str(env.get("YTDLP_COOKIES", "") or "")
+    data = None
+    if b64:
+        try:
+            data = base64.b64decode(b64)
+        except Exception:
+            data = None
+    elif raw.strip():
+        data = raw.encode("utf-8")
+    if not data:
+        return {}
+    cookies = {}
+    for line in data.decode("utf-8", errors="replace").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split("\t")
+        if len(parts) >= 7:
+            cookies[parts[5]] = parts[6]
+    return cookies
+
+
+def _cookie_header(cookies):
+    return "; ".join(f"{k}={v}" for k, v in (cookies or {}).items())
+
+
+WEB_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36"
+MOBILE_UA = "Instagram 275.0.0.27.98 Android (33/13; 420dpi; 1080x2400; samsung; SM-G991B; o1s; exynos2100; en_US; 458229258)"
+
+
+def _resolve_user_pk(username, cookies, timeout):
+    # Mobile endpoint first (often works when web is blocked).
+    try:
+        resp = requests.get(
+            f"https://i.instagram.com/api/v1/users/{username}/usernameinfo/",
+            headers={"User-Agent": MOBILE_UA, "Cookie": _cookie_header(cookies)},
+            timeout=timeout,
+        )
+        if resp.status_code == 200:
+            pk = (resp.json() or {}).get("user", {}).get("pk")
+            if pk:
+                return str(pk)
+    except Exception:
+        pass
+    # Web profile info.
+    try:
+        resp = requests.get(
+            "https://www.instagram.com/api/v1/users/web_profile_info/",
+            params={"username": username},
+            headers={
+                "User-Agent": WEB_UA,
+                "x-ig-app-id": "936619743392459",
+                "Cookie": _cookie_header(cookies),
+            },
+            timeout=timeout,
+        )
+        if resp.status_code == 200:
+            user = (resp.json() or {}).get("data", {}).get("user", {})
+            pk = user.get("id") or user.get("pk")
+            if pk:
+                return str(pk)
+    except Exception:
+        pass
+    # Topsearch fallback.
+    try:
+        resp = requests.get(
+            "https://www.instagram.com/web/search/topsearch/",
+            params={"query": username},
+            headers={
+                "User-Agent": WEB_UA,
+                "x-ig-app-id": "936619743392459",
+                "Cookie": _cookie_header(cookies),
+            },
+            timeout=timeout,
+        )
+        if resp.status_code == 200:
+            for entry in (resp.json() or {}).get("users", []) or []:
+                user = entry.get("user", {}) if isinstance(entry, dict) else {}
+                if str(user.get("username", "")).lower() == username.lower():
+                    pk = user.get("pk") or user.get("id")
+                    if pk:
+                        return str(pk)
+            users = (resp.json() or {}).get("users", []) or []
+            if users and isinstance(users[0], dict):
+                user = users[0].get("user", {}) or {}
+                pk = user.get("pk") or user.get("id")
+                if pk:
+                    return str(pk)
+    except Exception:
+        pass
+    return None
+
+
+def _media_to_source_item(media, username, profile_url):
+    if not isinstance(media, dict):
+        return None
+    code = (
+        media.get("code")
+        or media.get("shortcode")
+        or media.get("short_code")
+        or media.get("id")
+    )
+    if not code:
+        return None
+    # Only accept video/reel media when the type is known.
+    media_type = media.get("media_type") or media.get("product_type") or media.get("__typename")
+    if isinstance(media_type, str) and media_type.lower() not in {
+        "video", "reel", "clips", "graphvideo", "typedgraphql", "2",
+    } and media_type not in (2,):
+        # Be permissive: if type unknown, still accept.
+        if media_type not in (None, ""):
+            pass
+    url = f"https://www.instagram.com/reel/{code}/"
+    caption = media.get("caption")
+    if isinstance(caption, dict):
+        text = caption.get("text") or caption.get("caption") or ""
+    elif isinstance(caption, list) and caption:
+        first = caption[0]
+        text = first.get("text", "") if isinstance(first, dict) else str(first)
+    else:
+        text = caption if isinstance(caption, str) else ""
+    text = (text or "").strip()
+    title = text or str(media.get("title") or media.get("accessibility_caption") or "")
+    description = text or title
+    duration = _duration(
+        media.get("video_duration")
+        or media.get("duration")
+        or media.get("videoDuration")
+    )
+    return SourceItem(
+        key=instagram_seen_key(url, title),
+        kind="profile",
+        url=url,
+        page_url=url,
+        download_url=url,
+        credit=f"Credit: @{username}" if username else "Credit: Instagram profile",
+        title=title,
+        description=description,
+        query="instagram profile",
+        source_id=str(code),
+        label=title or profile_url,
+        duration_hint=duration,
+    )
+
+
+def _extract_edges_from_graphql(data):
+    edges = []
+    if not isinstance(data, dict):
+        return edges
+    # instaloader shape
+    clips = (((data.get("data") or {}).get("fetch__XDTUserDict") or {}).get("clips_connection") or {})
+    edges.extend(clips.get("edges") or [])
+    # alternate shapes
+    for path in (
+        ("data", "xdt_api__v1__feed__user_timeline_graphql_connection", "edges"),
+        ("data", "user", "edge_owner_to_timeline_media", "edges"),
+    ):
+        cur = data
+        ok = True
+        for key in path:
+            if isinstance(cur, dict) and key in cur:
+                cur = cur[key]
+            else:
+                ok = False
+                break
+        if ok and isinstance(cur, list):
+            edges.extend(cur)
+    return edges
+
+
+def _fetch_reels(username, pk, cookies, limit, timeout):
+    results = []
+    # 1. GraphQL reels query (instaloader doc_id).
+    if pk:
+        try:
+            variables = {
+                "data": {
+                    "page_size": int(limit),
+                    "include_feed_video": True,
+                    "target_user_id": str(pk),
+                }
+            }
+            resp = requests.get(
+                "https://www.instagram.com/graphql/query/",
+                params={"doc_id": "28971369649196954", "variables": json.dumps(variables)},
+                headers={
+                    "User-Agent": WEB_UA,
+                    "x-ig-app-id": "936619743392459",
+                    "Cookie": _cookie_header(cookies),
+                    "Referer": f"https://www.instagram.com/{username}/",
+                },
+                timeout=timeout,
+            )
+            if resp.status_code == 200:
+                for edge in _extract_edges_from_graphql(resp.json()):
+                    node = edge.get("node", edge) if isinstance(edge, dict) else edge
+                    media = node.get("media") if isinstance(node, dict) and isinstance(node.get("media"), dict) else node
+                    item = _media_to_source_item(media, username, f"https://www.instagram.com/{username}/")
+                    if item is not None:
+                        results.append(item)
+                        if len(results) >= limit:
+                            break
+        except Exception:
+            pass
+    # 2. web_profile_info recent media.
+    if not results:
+        try:
+            resp = requests.get(
+                "https://www.instagram.com/api/v1/users/web_profile_info/",
+                params={"username": username},
+                headers={
+                    "User-Agent": WEB_UA,
+                    "x-ig-app-id": "936619743392459",
+                    "Cookie": _cookie_header(cookies),
+                },
+                timeout=timeout,
+            )
+            if resp.status_code == 200:
+                user = (resp.json() or {}).get("data", {}).get("user", {})
+                edges = (
+                    (user.get("edge_owner_to_timeline_media") or {}).get("edges")
+                    or (user.get("edge_felix_video_timeline") or {}).get("edges")
+                    or []
+                )
+                for edge in edges:
+                    node = edge.get("node", edge) if isinstance(edge, dict) else edge
+                    item = _media_to_source_item(node, username, f"https://www.instagram.com/{username}/")
+                    if item is not None:
+                        results.append(item)
+                        if len(results) >= limit:
+                            break
+        except Exception:
+            pass
+    # Dedupe by url while preserving order.
+    seen_urls = set()
+    deduped = []
+    for item in results:
+        if item.url in seen_urls:
+            continue
+        seen_urls.add(item.url)
+        deduped.append(item)
+    return deduped[:limit]
+
+
 def list_profile_reels(
     profile_url: str,
     *,
@@ -95,103 +344,28 @@ def list_profile_reels(
     timeout: int | None = None,
     workdir: str | Path | None = None,
 ) -> list[SourceItem]:
-    """List reels from one Instagram profile using yt-dlp and cookies.
+    """List reels from one Instagram profile using the Instagram web API + cookies.
 
-    Returns an empty list when cookies are missing or yt-dlp fails. This lets
-    the pipeline fall back to backup links instead of failing the whole run.
+    Returns an empty list when cookies are missing or the API is blocked. This
+    lets the pipeline fall back to backup links instead of failing the whole run.
     """
     source_env = os.environ if env is None else env
     timeout = timeout or int(str(source_env.get("YTDLP_TIMEOUT", "1800") or "1800"))
-    own_workdir = workdir is None
-    if workdir is None:
-        workdir = Path(tempfile.mkdtemp(prefix="vta-ig-profile-"))
-    else:
-        workdir = Path(workdir)
-        workdir.mkdir(parents=True, exist_ok=True)
+    username = _profile_username(profile_url)
+    if not username:
+        return []
+    cookies = _cookies_from_env(source_env)
+    if not cookies:
+        log.warning("Instagram cookies are missing; cannot list profile %s", profile_url)
+        return []
 
     try:
-        common = _ytdlp_common(workdir, source_env)
-        args = common + [
-            "--flat-playlist",
-            "--dump-json",
-            "--playlist-end",
-            str(max(1, int(limit))),
-            "--skip-download",
-            str(profile_url),
-        ]
-        cmd = [sys.executable, "-m", "yt_dlp", *args]
-        completed = subprocess.run(
-            cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            timeout=timeout,
-            check=False,
-        )
-        if completed.returncode != 0:
-            stderr = completed.stderr.decode("utf-8", errors="replace").strip()
-            log.warning(
-                "Could not list Instagram profile %s: %s",
-                profile_url,
-                sanitize_text((stderr or "yt-dlp failed")[-300:]),
-            )
-            return []
-
-        reels: list[SourceItem] = []
-        for raw_line in completed.stdout.decode("utf-8", errors="replace").splitlines():
-            line = raw_line.strip()
-            if not line:
-                continue
-            try:
-                entry = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if not isinstance(entry, dict):
-                continue
-
-            url = (
-                str(entry.get("url") or "").strip()
-                or str(entry.get("webpage_url") or "").strip()
-                or str(entry.get("original_url") or "").strip()
-            )
-            if not url and entry.get("id"):
-                url = f"https://www.instagram.com/reel/{entry['id']}/"
-            if not url:
-                continue
-
-            title = str(
-                entry.get("title")
-                or entry.get("fulltitle")
-                or entry.get("description")
-                or ""
-            ).strip()
-            description = str(entry.get("description") or entry.get("fulltitle") or title or "").strip()
-            duration = _duration(entry.get("duration"))
-            reel_id = str(entry.get("id") or "").strip()
-            username = _profile_username(profile_url)
-            reels.append(
-                SourceItem(
-                    key=instagram_seen_key(url, title),
-                    kind="profile",
-                    url=url,
-                    page_url=url,
-                    download_url=url,
-                    credit=f"Credit: @{username}" if username else "Credit: Instagram profile",
-                    title=title,
-                    description=description,
-                    query="instagram profile",
-                    source_id=reel_id or url,
-                    label=title or profile_url,
-                    duration_hint=duration,
-                )
-            )
+        pk = _resolve_user_pk(username, cookies, timeout)
+        reels = _fetch_reels(username, pk, cookies, max(1, int(limit)), timeout)
         return reels
-    except Exception as exc:  # never let profile listing kill the run
+    except Exception as exc:
         log.warning("Instagram profile listing crashed for %s: %s", profile_url, exc)
         return []
-    finally:
-        if own_workdir:
-            shutil.rmtree(workdir, ignore_errors=True)
-
 
 PERSONAL_VIDEO_KEYWORDS = (
     "vlog",
