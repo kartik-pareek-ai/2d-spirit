@@ -99,14 +99,18 @@ def test_readme_and_agents_document_all_secret_names_and_setup():
     assert "faceless-channel" in AGENTS and "webmango" in AGENTS
 
 
-def test_repo_queue_is_valid_and_contains_no_active_links():
+def test_repo_queue_is_valid_and_has_unique_links():
     queue = LinkQueue(REPO_ROOT / "queue" / "links.txt")
-    assert queue.links() == []
+    links = queue.links()
+    assert links, "repo queue must contain the refilled links from backup"
+    assert len(links) == len(set(links)), "repo queue must not contain duplicate links"
     text = (REPO_ROOT / "queue" / "links.txt").read_text(encoding="utf-8")
     assert text.startswith("#")
     for line in text.splitlines():
         stripped = line.strip()
-        assert not stripped or stripped.startswith("#"), "template queue must not ship active links"
+        assert not stripped or stripped.startswith("#") or stripped.startswith("http"), (
+            "queue lines must be comments or http(s) URLs"
+        )
 
 
 def test_state_files_are_clean_templates():
