@@ -154,15 +154,13 @@ def build_metadata(
         title = (getattr(source, "title", "") or "").strip() or "Anime Style Edit #Shorts"
     title = title[:100]
 
-    credits: list[str] = []
     credit_text = _credit_text(source.credit) if source.credit else ""
-    if credit_text:
-        credits.append(credit_text)
+    source_lines: list[str] = []
     if source.page_url and source.kind == "stock":
-        credits.append(source.page_url)
+        source_lines.append(source.page_url)
     elif source.page_url and source.kind == "queue":
-        credits.append(f"Source: {source.page_url}")
-    credit_line = "\n".join(credits)
+        source_lines.append(f"Source: {source.page_url}")
+    credit_line = "\n".join([credit_text, *source_lines]).strip()
 
     original_text = str(getattr(source, "description", "") or getattr(source, "title", "") or "").strip()
     if original_text and original_text == title:
@@ -173,6 +171,7 @@ def build_metadata(
     desc_parts: list[str] = []
     if original_text:
         desc_parts.append(original_text)
+    desc_parts.extend(source_lines)
     desc_parts.append("#shorts #reels")
     description = "\n\n".join(desc_parts)[:5000]
 
