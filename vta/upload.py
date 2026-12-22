@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -122,6 +123,11 @@ def has_any_upload_credentials(env: Mapping[str, str] | None = None) -> bool:
     return has_youtube_credentials(env) or has_instagram_credentials(env)
 
 
+def _is_placeholder_credit(text: str) -> bool:
+    """True for yt-dlp's fallback title like 'Video by username'."""
+    return bool(re.match(r"^video by\s+@?[\w.\-]+$", str(text or "").strip(), re.IGNORECASE))
+
+
 def _credit_text(credit: str) -> str:
     """Normalise a source credit into the 'Video by ...' wording."""
     text = str(credit or "").strip()
@@ -151,7 +157,10 @@ def build_metadata(
         else:
             title = f"Anime {query_title} #Shorts"
     else:
-        title = (getattr(source, "title", "") or "").strip() or "Anime Style Edit #Shorts"
+        title = (getattr(source, "title", "") or "").strip()
+        if _is_placeholder_credit(title):
+            title = ""
+        title = title or "Anime Style Edit #Shorts"
     title = title[:100]
 
     credit_text = _credit_text(source.credit) if source.credit else ""
@@ -163,6 +172,8 @@ def build_metadata(
     credit_line = "\n".join([credit_text, *source_lines]).strip()
 
     original_text = str(getattr(source, "description", "") or getattr(source, "title", "") or "").strip()
+    if _is_placeholder_credit(original_text):
+        original_text = ""
     if original_text and original_text == title:
         # avoid duplicating the title when no separate caption exists
         original_text = ""

@@ -784,7 +784,7 @@ def main(argv: list[str] | None = None) -> int:
         args.github_output,
         {
             "dry_run": "1" if result.effective_dry_run else "0",
-            "state_dirty": "0" if result.state_dirty else "0",
+            "state_dirty": "1" if result.state_dirty else "0",
             "skipped": "0",
             "video_path": str(result.final_path),
         },
