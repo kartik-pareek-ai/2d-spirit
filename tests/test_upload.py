@@ -148,8 +148,10 @@ def test_build_metadata_limits_and_credit():
     )
     meta = build_metadata(stock, "Hayao", 42.0)
     assert meta.title == "Anime Nature Waterfall #Shorts"
-    assert "Video by Asha on Pexels" in meta.description
+    assert "Video by Asha on Pexels" not in meta.description
     assert "https://www.pexels.com/video/x-1/" in meta.description
+    assert "Video by Asha on Pexels" in meta.caption
+    assert meta.caption.index("Video by Asha on Pexels") > meta.caption.index("#shorts #reels")
     assert len(meta.title) <= 100 and len(meta.description) <= 5000 and len(meta.caption) <= 2200
     assert meta.caption.startswith(meta.title)
 

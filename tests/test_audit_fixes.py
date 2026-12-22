@@ -123,11 +123,12 @@ def test_backup_metadata_credit_without_source_link():
         kind="backup",
         url="https://www.instagram.com/twistverse.studio/reel/abc/",
         page_url="https://www.instagram.com/twistverse.studio/reel/abc/",
-        credit="Credit: @twistverse.studio",
+        credit="Video by @twistverse.studio",
     )
     meta = build_metadata(backup, "Original", 15.0)
-    assert "Credit: @twistverse.studio" in meta.description
-    assert "Credit: @twistverse.studio" in meta.caption
+    assert "Video by @twistverse.studio" not in meta.description
+    assert "Video by @twistverse.studio" in meta.caption
+    assert meta.caption.index("Video by @twistverse.studio") > meta.caption.index("#shorts #reels")
     assert "Source:" not in meta.description
     assert "Source:" not in meta.caption
     assert "instagram.com" not in meta.description
