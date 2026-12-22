@@ -21,8 +21,8 @@ def test_daily_workflow_has_schedule_dispatch_and_permissions():
     assert "cancel-in-progress: false" in DAILY
     assert "timeout-minutes: 180" in DAILY
     assert "source:" in DAILY and "dry_run:" in DAILY
-    assert "options: [instagram, auto, queue, stock]" in DAILY
-    assert "default: instagram" in DAILY
+    assert "options: [auto, queue, stock]" in DAILY
+    assert "default: queue" in DAILY
     assert "preview_seconds" not in DAILY
     assert "python -m vta.pipeline" in DAILY
     assert "--github-output" in DAILY

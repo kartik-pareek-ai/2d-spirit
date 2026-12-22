@@ -7,10 +7,10 @@ on:
   workflow_dispatch:
     inputs:
       source:
-        description: "Source: instagram = random unseen profile reel first, then queue, then stock"
+        description: "Source: queue = first queue link then backup links then stock; auto; stock"
         type: choice
-        default: instagram
-        options: [instagram, auto, queue, stock]
+        default: queue
+        options: [auto, queue, stock]
       dry_run:
         description: "Force dry-run uploads and leave state unchanged"
         type: choice
@@ -100,7 +100,7 @@ jobs:
           POT_SERVER_HOME: ${{ github.workspace }}/tools/bgutil-ytdlp-pot-provider/server
         run: |
           set -euo pipefail
-          python -m vta.pipeline --source "${{ github.event.inputs.source || 'instagram' }}" --github-output "$GITHUB_OUTPUT"
+          python -m vta.pipeline --source "${{ github.event.inputs.source || 'queue' }}" --github-output "$GITHUB_OUTPUT"
 
       - name: Upload dry-run video for inspection
         if: success() && steps.run.outputs.dry_run == '1' && steps.run.outputs.skipped != '1'

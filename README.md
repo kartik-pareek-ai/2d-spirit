@@ -30,14 +30,15 @@ audio stream is accepted.
 
 ## Pipeline
 
-1. **Pick a source** (default `instagram`)
-   - `instagram`: one random unseen reel from one random profile in
-     `queue/profile_links.txt`, then the queue, then stock.
-   - `auto`: the first link in `queue/links.txt`, then profiles, then stock.
-   - `queue`: the first queue link. If the queue is empty the run logs a clear
-     line and falls back to profiles, then stock; it does not crash.
+1. **Pick a source** (default `queue`)
+   - `queue`: the first link in `queue/links.txt`, then unseen links from
+     `queue/backup_links.txt`, then stock. If the queue is empty the run logs a
+     clear line and uses backup links, then stock; it does not crash.
+   - `auto`: same queue-first order as `queue`.
    - `stock`: Pexels and/or Pixabay portrait clips, skipping anything already in
      `state/seen.json`.
+   - Live Instagram profile listing is no longer used (GitHub Actions IPs are
+     blocked by Instagram).
 2. **Acquire**
    - Queue and profile links: **yt-dlp + bgutil-ytdlp-pot-provider** (Node
      script mode) → **cobalt-compatible API** → **direct file** (only for direct
@@ -312,12 +313,11 @@ In dry-run, the workflow uploads a workflow artifact named
 workspace is deleted at the end of the job. No queue link, `seen.json` entry or
 upload log line is kept from a dry-run.
 
-When a dry run cannot resolve any live source (Instagram profiles and backup
-links fail or are empty, the queue is empty, and no stock key is set), the
-pipeline logs a `[DRY_RUN]` warning and falls back to the bundled
-`sample/sample.mp4` fixture so the run still succeeds and produces the
-inspection artifact. A real (non-dry) run still fails with the clear
-`PEXELS_API_KEY`/`PIXABAY_API_KEY` or queue error.
+When a dry run cannot resolve any live source (backup links fail or are empty,
+the queue is empty, and no stock key is set), the pipeline logs a `[DRY_RUN]`
+warning and falls back to the bundled `sample/sample.mp4` fixture so the run
+still succeeds and produces the inspection artifact. A real (non-dry) run still
+fails with the clear `PEXELS_API_KEY`/`PIXABAY_API_KEY` or queue error.
 
 ## Manual runs
 
@@ -325,11 +325,9 @@ inspection artifact. A real (non-dry) run still fails with the clear
 
 **Actions → Daily Video → Run workflow**:
 
-- `source = instagram` (default): random unseen profile reel, then queue, then
-  stock.
-- `source = auto`: queue first, then profiles, then stock.
-- `source = queue`: the first queue link; falls back to profiles, then stock
-  when the queue is empty.
+- `source = queue` (default): queue/links.txt first, then unseen backup links,
+  then stock.
+- `source = auto`: same queue-first order as `queue`.
 - `source = stock`: ignore the queue and pick stock.
 - `dry_run = true`: force dry-run uploads and leave state untouched. The whole
   original video is kept in the artifact.

@@ -363,63 +363,76 @@ def resolve_candidates(
             raise PipelineError(f"bundled sample is missing: {sample}")
         return [_local_source(sample, label="sample", key_prefix="sample")], "sample"
 
-    if source_mode in ("auto", "queue"):
-        item = _queue_candidate(settings)
-        if item:
-            return [item], "queue"
-        log.info("[SOURCE] queue/links.txt is empty; falling back to Instagram profiles")
-
-    # Instagram profile/backup mode (manual queue is already handled above).
+    # Queue-first source resolution. Live Instagram profile scraping is intentionally
+    # not used here: GitHub Actions IPs are blocked by Instagram (429). The order
+    # is queue/links.txt, then unseen links from queue/backup_links.txt, then stock.
     if source_mode in ("auto", "queue", "profile", "instagram", "backup"):
-        profiles = []
-        if source_mode != "backup":
-            profiles = instagram_mod.load_profile_links(settings.profile_links_file)
-        # Backup links are the fallback for every Instagram mode: when no
-        # unseen profile reel can be listed or downloaded, they are tried next.
+        candidates: list[SourceItem] = []
+        used_keys: set[str] = set(seen.keys)
+
+        # 1. queue/links.txt first when present.
+        queue_item = _queue_candidate(settings)
+        if queue_item is not None and queue_item.key not in used_keys:
+            candidates.append(queue_item)
+            used_keys.add(queue_item.key)
+
+        # 2. Unseen links from queue/backup_links.txt (no profile listing).
         backups = instagram_mod.load_backup_links(settings.backup_links_file)
         try:
-            items = instagram_mod.instagram_candidates(
+            backup_items = instagram_mod.instagram_candidates(
                 seen.keys,
-                profiles=profiles,
+                profiles=[],
                 backup_links=backups,
                 env=env,
-                max_candidates=max(
-                    1, settings.profile_attempts, settings.stock_attempts
-                ),
+                max_candidates=max(1, settings.stock_attempts),
             )
         except Exception as exc:
             raise PipelineError(str(exc)) from exc
-        if items:
-            if source_mode == "backup" or all(item.kind == "backup" for item in items):
+        for item in backup_items:
+            if item.key in used_keys:
+                continue
+            used_keys.add(item.key)
+            candidates.append(item)
+
+        # 3. Stock fallback.
+        stock_items = _stock_fallback_candidates(settings, seen, day=day, env=env)
+        for item in stock_items:
+            if item.key in used_keys:
+                continue
+            used_keys.add(item.key)
+            candidates.append(item)
+
+        if candidates:
+            first_kind = candidates[0].kind
+            if first_kind == "queue":
+                resolved_mode = "queue"
+            elif first_kind == "backup":
                 resolved_mode = "backup"
-            else:
+            elif first_kind in ("profile", "instagram"):
                 resolved_mode = "profile"
-            candidates = list(items)
-            if source_mode in ("profile", "instagram", "backup"):
-                queue_fallback = _queue_candidate(settings, log_prefix="[SOURCE] ")
-                if (
-                    queue_fallback
-                    and queue_fallback.key not in seen.keys
-                    and all(c.key != queue_fallback.key for c in candidates)
-                ):
-                    log.info("[SOURCE] Added the queue link as fallback after Instagram sources")
-                    candidates.append(queue_fallback)
-            stock_fallbacks = _stock_fallback_candidates(settings, seen, day=day, env=env)
-            if stock_fallbacks:
-                log.info("[SOURCE] Added %d stock candidate(s) as final fallback", len(stock_fallbacks))
-                candidates.extend(stock_fallbacks)
+            else:
+                resolved_mode = "stock"
             return candidates, resolved_mode
-        log.info("[SOURCE] no unseen Instagram sources; falling back to the next source")
-        if source_mode in ("profile", "instagram", "backup"):
-            fallback = _queue_candidate(settings, log_prefix="[SOURCE] ")
-            if fallback:
-                log.info("[SOURCE] using the first queue link instead")
-                candidates = [fallback]
-                stock_fallbacks = _stock_fallback_candidates(settings, seen, day=day, env=env)
-                if stock_fallbacks:
-                    log.info("[SOURCE] Added %d stock candidate(s) as final fallback", len(stock_fallbacks))
-                    candidates.extend(stock_fallbacks)
-                return candidates, "queue"
+
+        # No queue/backup/stock candidates: surface a clear stock error or sample.
+        try:
+            direct_stock = stock_candidates(
+                seen.keys,
+                day=day,
+                max_candidates=max(3, settings.stock_attempts),
+                env=env,
+            )
+        except StockError as exc:
+            sample = _dry_run_sample_fallback(settings, source_mode)
+            if sample:
+                return [sample], "sample"
+            raise PipelineError(str(exc)) from exc
+        if direct_stock:
+            return direct_stock[: max(1, settings.stock_attempts)], "stock"
+        sample = _dry_run_sample_fallback(settings, source_mode)
+        if sample:
+            return [sample], "sample"
+        raise PipelineError("no sources available")
 
 
     # Stock auto mode (explicit "stock", or queue empty in "auto").
@@ -681,7 +694,7 @@ def run_pipeline(
         return result
 
     raise PipelineError(
-        "all candidates failed: " + " | ".join(failures), state_dirty=False
+        "all candidates failed: " + "|".join(failures), state_dirty=False
     )
 
 
@@ -712,10 +725,10 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--source",
         choices=list(SUPPORTED_SOURCES),
-        default="instagram",
+        default="queue",
         help=(
-            "instagram = random unseen profile reel, then queue, then stock; "
-            "auto = queue first, then profiles, then stock; queue; stock; "
+            "queue = queue/links.txt, then backup links, then stock; "
+            "auto = same queue-first order; stock; "
             "local (needs --input); sample"
         ),
     )

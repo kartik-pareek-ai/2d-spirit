@@ -59,11 +59,11 @@ Guidance for coding agents working in `kartik-pareek-ai/video-to-anime`.
   audio is never re-encoded.
 - **Dry-run keeps the whole file.** A dry run uploads nothing and leaves the
   complete original video in `dist/anime.mp4` for inspection.
-- **Fallback chain.** `--source instagram` (the default) tries unseen profile
-  reels, then `queue/backup_links.txt`, then the `queue/links.txt` head, then
-  stock. When every candidate in one stage fails to download, the next stage is
-  tried. A failed queue link stays at the queue head. `--source queue` with an
-  empty queue logs a clear line and falls back to Instagram profiles, then stock.
+- **Fallback chain.** The default source tries `queue/links.txt` first, then
+  unseen links from `queue/backup_links.txt`, then stock. Live Instagram profile
+  listing is no longer used. A failed queue link stays at the queue head.
+  `--source queue` with an empty queue logs a clear line and uses backup links,
+  then stock.
 - **Dry-run sample fallback.** In a dry run (`DRY_RUN=1`/`--dry-run`), when no
   live source resolves (no unseen Instagram/backup candidates, empty queue, no
   stock keys), `resolve_candidates()` logs a `[DRY_RUN]` warning and returns the
@@ -118,7 +118,7 @@ DRY_RUN=1 pytest -q
   `DRY_RUN=1`. Job timeout 45 min.
 - `.github/workflows/daily-video.yml`: cron `30 20 * * *` (20:30 UTC = 02:00
   IST next day) and `workflow_dispatch` (`source`:
-  instagram/auto/queue/stock, default instagram; `dry_run`: false/true).
+  auto/queue/stock, default queue; `dry_run`: false/true).
   `VTA_APPROVED != 'true'` forces dry-run. Builds the bgutil POT provider tag `2.0.2` in script mode, sets
   `POT_SERVER_HOME`, runs `python3 -m vta.pipeline`, uploads the
   dry-run artifact when `dry_run=1`, commits the three state files when
