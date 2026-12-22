@@ -166,6 +166,7 @@ class RunResult:
                             "status": e.get("status"),
                             "pk": e.get("pk"),
                             "media_count": len(e.get("medias") or []),
+                            "body": (e.get("body") or "")[:120],
                         }
                         for e in (probe.get("endpoints") or [])
                     ],
@@ -299,7 +300,7 @@ def _dry_run_sample_fallback(settings: Settings, source_mode: str) -> SourceItem
     if not settings.dry_run:
         return None
     sample = REPO_ROOT / "sample" / "sample.mp4"
-    if not sample.is_file():
+    if not sample.exists():
         log.warning(
             "[DRY_RUN] No live source available (--source %s) and bundled sample is missing: %s",
             source_mode,
@@ -324,7 +325,6 @@ def _stock_fallback_candidates(
     """Stock candidates for the tail of the fallback chain, or [] when unavailable."""
     try:
         candidates = stock_candidates(
-            seen.keys,
             seen.keys,
             day=day,
             max_candidates=max(3, settings.stock_attempts),
@@ -388,8 +388,6 @@ def resolve_candidates(
             )
         except Exception as exc:
             raise PipelineError(str(exc)) from exc
-        except Exception as exc:  # duplicate except (intentional? no)
-            raise PipelineError(str(exc)) from exc
         for item in backup_items:
             if item.key in used_keys:
                 continue
@@ -435,6 +433,7 @@ def resolve_candidates(
         if sample:
             return [sample], "sample"
         raise PipelineError("no sources available")
+
 
     # Stock auto mode (explicit "stock", or queue empty in "auto").
     try:
@@ -490,7 +489,6 @@ def _make_record(
 ) -> dict[str, Any]:
     return {
         "timestamp": _utc_now(),
-        "timestamp": _utc_now(),
         "status": status,
         "mode": mode,
         "source": _source_for_log(source),
@@ -500,7 +498,7 @@ def _make_record(
         "quality_gate": {
             "ok": bool(gate.ok) if gate else False,
             "checks": dict(gate.checks) if gate else {},
-            "errors": dict(gate.errors) if gate else [],
+            "errors": list(gate.errors) if gate else [],
         },
         "uploads": [upload.as_dict() for upload in uploads],
         "errors": list(errors),
@@ -513,7 +511,6 @@ def _process_candidate(
     settings: Settings,
     *,
     day: date,
-    env: Mapping[str, str],
     env: Mapping[str, str],
     seen: SeenStore,
 ) -> RunResult:
@@ -560,8 +557,6 @@ def _process_candidate(
             status="ok" if not outcome.errors else "failed",
         )
         result = RunResult(
-            source=candidate,
-            final_path=final_path,
             source=candidate,
             final_path=final_path,
             style="original",
@@ -653,7 +648,6 @@ def run_pipeline(
                         {
                             **exc.record,
                             "status": "failed",
-                            "status": "failed",
                             "effective_dry_run": not exc.outcome.any_uploaded,
                             "errors": exc.outcome.errors,
                         },
@@ -690,7 +684,6 @@ def run_pipeline(
                 _consume_source(candidate, settings, seen)
                 append_upload_log(settings.upload_log_file, result.record)
                 result.state_dirty = True
-                result.state_dirty = True
             except Exception as exc:
                 log.error("Pipeline succeeded but state update failed: %s", exc)
                 raise PipelineError(
@@ -701,7 +694,7 @@ def run_pipeline(
         return result
 
     raise PipelineError(
-        "all candidates failed: " + " | ".join(failures), state_dirty=False
+        "all candidates failed: " + "|".join(failures), state_dirty=False
     )
 
 
@@ -740,7 +733,7 @@ def _build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument("--input", help="local video file for --source local")
-    parser.add_argument("--out-dir", help="directory for anime.mp4 and report.json (default: default: dist/)")
+    parser.add_argument("--out-dir", help="directory for anime.mp4 and report.json (default: dist/)")
     parser.add_argument(
         "--dry-run",
         action="store_true",
@@ -754,15 +747,22 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    settings = Settings.from_env()
+    args = _build_parser().parse_args(argv)
+    setup_logging(logging.DEBUG if args.verbose else logging.INFO)
+    try:
+        settings = Settings.from_env()
+    except ValueError as exc:
+        log.error("Invalid configuration: %s", exc)
+        return 2
     if args.dry_run:
         settings = replace(settings, dry_run=True)
     if args.out_dir:
         settings = replace(settings, dist_dir=Path(args.out_dir).expanduser().resolve())
+
     try:
         result = run_pipeline(settings, source_mode=args.source, input_path=args.input)
     except DailyGuardSkip as exc:
-        log.info("PIPELINE SKIPPED: %s", message)
+        log.info("PIPELINE SKIPPED: %s", exc)
         _write_github_output(
             args.github_output,
             {"dry_run": "1", "state_dirty": "0", "skipped": "1"},
@@ -780,13 +780,14 @@ def main(argv: list[str] | None = None) -> int:
             },
         )
         return 1
+
     report_path = result.final_path.parent / "report.json"
     try:
         report_path.write_text(
             json.dumps(result.as_report(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
     except OSError as exc:
-        log.warning("Could not write report file %s", exc)
+        log.warning("Could not write report file %s: %s", exc)
     log.info(
         "Report: %s | uploads: %s",
         report_path,
