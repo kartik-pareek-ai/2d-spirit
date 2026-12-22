@@ -118,7 +118,7 @@ def test_real_run_with_no_live_sources_still_fails_clearly(settings, monkeypatch
 
 def test_instagram_is_the_default_source_mode():
     parser = pipeline._build_parser()
-    assert parser.parse_args([]).source == "instagram"
+    assert parser.parse_args([]).source == "queue"
 
 
 def test_instagram_mode_uses_backup_links_when_profiles_are_empty(settings, monkeypatch, tmp_path):
@@ -184,11 +184,11 @@ def test_profile_candidates_are_followed_by_queue_then_stock(settings, monkeypat
     candidates, mode = pipeline.resolve_candidates(
         settings, "instagram", None, _seen(settings), env={}, day=date(2026, 12, 21)
     )
-    assert mode == "profile"
-    assert [c.kind for c in candidates] == ["profile", "queue", "stock"]
+    assert mode == "queue"
+    assert [c.kind for c in candidates] == ["queue", "profile", "stock"]
 
 
-def test_all_instagram_candidates_failing_falls_back_to_queue(settings, monkeypatch):
+def test_queue_then_backup_fallback(settings, monkeypatch):
     settings.queue_file.parent.mkdir(parents=True, exist_ok=True)
     settings.queue_file.write_text("https://example.com/v/1\n", encoding="utf-8")
     backup = SourceItem(
@@ -201,23 +201,23 @@ def test_all_instagram_candidates_failing_falls_back_to_queue(settings, monkeypa
     monkeypatch.setattr(
         pipeline.instagram_mod,
         "instagram_candidates",
-        lambda *a, **k: [_profile_item(), backup],
+        lambda *a, **k: [backup],
     )
     monkeypatch.setattr(pipeline, "stock_candidates", lambda *a, **k: [])
     calls = []
 
     def process(candidate, mode, settings, *, day, env, seen):
         calls.append(candidate.kind)
-        if candidate.kind in ("profile", "backup"):
-            raise RuntimeError("download failed")
+        if candidate.kind == "queue":
+            raise RuntimeError("queue failed")
         return _ok_result(candidate, mode, settings)
 
     monkeypatch.setattr(pipeline, "_process_candidate", process)
     result = pipeline.run_pipeline(
         settings, source_mode="instagram", day=date(2026, 12, 21), env={}
     )
-    assert calls == ["profile", "backup", "queue"]
-    assert result.source.kind == "queue"
+    assert calls == ["queue", "backup"]
+    assert result.source.kind == "backup"
     assert "https://example.com/v/1" in settings.queue_file.read_text(encoding="utf-8")
 
 
@@ -240,7 +240,7 @@ def test_failed_queue_fallback_falls_back_to_stock(settings, monkeypatch):
     result = pipeline.run_pipeline(
         settings, source_mode="instagram", day=date(2026, 12, 21), env={}
     )
-    assert calls == ["profile", "queue", "stock"]
+    assert calls == ["queue", "profile", "stock"]
     assert result.source.kind == "stock"
     assert "https://example.com/v/1" in settings.queue_file.read_text(encoding="utf-8")
 
@@ -271,19 +271,42 @@ def test_failed_backup_link_is_disabled_and_reported(settings, monkeypatch, tmp_
 
     def process(candidate, mode, settings, *, day, env, seen):
         calls.append(candidate.kind)
-        if candidate.kind == "backup":
+        if candidate.kind in ("queue", "backup"):
             raise RuntimeError("download failed")
         return _ok_result(candidate, mode, settings)
 
     monkeypatch.setattr(pipeline, "_process_candidate", process)
-    result = pipeline.run_pipeline(
-        real, source_mode="instagram", day=date(2026, 12, 21), env={}
-    )
-    assert calls == ["backup", "queue"]
-    assert result.source.kind == "queue"
+    with pytest.raises(pipeline.PipelineError):
+        pipeline.run_pipeline(
+            real, source_mode="instagram", day=date(2026, 12, 21), env={}
+        )
+    assert "backup" in calls
     assert backup_url not in [
         line.strip()
         for line in backup_file.read_text().splitlines()
         if line.strip().startswith("http")
     ]
-    assert result.as_report().get("failed_backup_link") == backup_url
+    assert pipeline.get_last_failed_backup_link() == backup_url
+
+
+def test_resolve_candidates_does_not_call_profile_listing(settings, monkeypatch, tmp_path):
+    import dataclasses
+    from datetime import date
+
+    def fail_profile_listing(*args, **kwargs):
+        raise AssertionError("profile listing must not be called")
+
+    monkeypatch.setattr(pipeline.instagram_mod, "list_profile_reels", fail_profile_listing)
+    monkeypatch.setattr(pipeline, "stock_candidates", lambda *a, **k: [])
+
+    settings.queue_file.parent.mkdir(parents=True, exist_ok=True)
+    settings.queue_file.write_text("https://example.com/v/1\n", encoding="utf-8")
+    backup_file = tmp_path / "backup_links.txt"
+    backup_file.write_text("https://www.instagram.com/reel/backup1/\n", encoding="utf-8")
+    real = dataclasses.replace(settings, backup_links_file=backup_file)
+
+    candidates, mode = pipeline.resolve_candidates(
+        real, "queue", None, _seen(real), env={}, day=date(2026, 12, 21)
+    )
+    assert mode == "queue"
+    assert [c.kind for c in candidates] == ["queue", "backup"]
