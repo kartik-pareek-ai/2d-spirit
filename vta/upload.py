@@ -122,6 +122,16 @@ def has_any_upload_credentials(env: Mapping[str, str] | None = None) -> bool:
     return has_youtube_credentials(env) or has_instagram_credentials(env)
 
 
+def _credit_text(credit: str) -> str:
+    """Normalise a source credit into the 'Video by ...' wording."""
+    text = str(credit or "").strip()
+    prefix = "credit:"
+    if text.lower().startswith(prefix):
+        text = text[len(prefix):].strip()
+        return f"Video by {text}" if text else ""
+    return text
+
+
 def build_metadata(
     source: SourceItem, style_display: Any = "", duration: float | None = None
 ) -> UploadMetadata:
@@ -145,8 +155,9 @@ def build_metadata(
     title = title[:100]
 
     credits: list[str] = []
-    if source.credit:
-        credits.append(source.credit)
+    credit_text = _credit_text(source.credit) if source.credit else ""
+    if credit_text:
+        credits.append(credit_text)
     if source.page_url and source.kind == "stock":
         credits.append(source.page_url)
     elif source.page_url and source.kind == "queue":
@@ -158,20 +169,20 @@ def build_metadata(
         # avoid duplicating the title when no separate caption exists
         original_text = ""
 
+    # Credit is Instagram only, so the YouTube description stays clean.
     desc_parts: list[str] = []
     if original_text:
         desc_parts.append(original_text)
-    if credit_line:
-        desc_parts.append(credit_line)
     desc_parts.append("#shorts #reels")
     description = "\n\n".join(desc_parts)[:5000]
 
     caption_parts: list[str] = [title, ""]
     if original_text:
         caption_parts.append(original_text)
-    if credit_line:
-        caption_parts.append(credit_line)
     caption_parts.append("#shorts #reels")
+    if credit_line:
+        # Credit is the very last line of the Instagram caption.
+        caption_parts.append(credit_line)
     caption = "\n\n".join(caption_parts)[:2200]
     return UploadMetadata(title=title, description=description, caption=caption, tags=list(YOUTUBE_TAGS))
 
