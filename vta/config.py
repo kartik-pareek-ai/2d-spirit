@@ -53,6 +53,7 @@ class Settings:
     queue_file: Path = REPO_ROOT / "queue" / "links.txt"
     seen_file: Path = REPO_ROOT / "state" / "seen.json"
     upload_log_file: Path = REPO_ROOT / "state" / "upload_log.jsonl"
+    uploaded_log_file: Path = REPO_ROOT / "state" / "uploaded.jsonl"
     build_dir: Path = REPO_ROOT / "build"
     dist_dir: Path = REPO_ROOT / "dist"
     models_dir: Path = Path.home() / ".cache" / "vta-models"
@@ -72,6 +73,14 @@ class Settings:
     backup_links_file: Path = REPO_ROOT / "queue" / "backup_links.txt"
     profile_attempts: int = 10
 
+    @property
+    def uploaded_file(self) -> Path:
+        return self.uploaded_log_file
+
+    @property
+    def uploaded_record_file(self) -> Path:
+        return self.uploaded_log_file
+
     @classmethod
     def from_env(cls) -> "Settings":
         fps = _env_int("VTA_FPS", DEFAULT_FPS)
@@ -82,6 +91,14 @@ class Settings:
             seen_file=_env_path("VTA_SEEN_FILE", REPO_ROOT / "state" / "seen.json"),
             upload_log_file=_env_path(
                 "VTA_UPLOAD_LOG_FILE", REPO_ROOT / "state" / "upload_log.jsonl"
+            ),
+            uploaded_log_file=_env_path_with_aliases(
+                (
+                    "VTA_UPLOADED_LOG_FILE",
+                    "VTA_UPLOADED_FILE",
+                    "VTA_UPLOADED_RECORD_FILE",
+                ),
+                REPO_ROOT / "state" / "uploaded.jsonl",
             ),
             build_dir=_env_path("VTA_BUILD_DIR", REPO_ROOT / "build"),
             dist_dir=_env_path("VTA_DIST_DIR", REPO_ROOT / "dist"),
