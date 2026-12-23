@@ -8,7 +8,7 @@ Everything runs on GitHub Actions `ubuntu-latest` (4 vCPU, 16 GB RAM, CPU only).
 No local PC is needed. This repository is standalone and does not share code,
 secrets or workflows with `faceless-channel` or `webmango`.
 
-- Repo: <https://github.com/kartik-pareek-ai/video-to-anime>
+- Repo: <https://github.com/kartikkparik/video-to-anime>
 - Daily schedule: **02:00 IST** (`30 20 * * *` UTC)
 - Manual run: **Actions → Daily Video → Run workflow**
 
@@ -281,7 +281,7 @@ baad retry band ho jata hai.
 Deploy steps `cloudflare-scheduler/README.md` me hain. Chahiye:
 
 1. Kartik ka Cloudflare login (`npx wrangler login`).
-2. GitHub fine-grained PAT jisme sirf `kartik-pareek-ai/video-to-anime` selected
+2. GitHub fine-grained PAT jisme sirf `kartikkparik/video-to-anime` selected
    ho aur **Actions: Read and write** permission ho.
 3. `cd cloudflare-scheduler && npx wrangler deploy`
 4. `npx wrangler secret put GITHUB_TOKEN` (PAT hidden prompt me paste karo).

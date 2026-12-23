@@ -31,7 +31,7 @@ IG_ENV = {
     "INSTAGRAM_BUSINESS_ACCOUNT_ID": "17890000000000001",
     "INSTAGRAM_ACCESS_TOKEN": "IG_TOKEN_VALUE",
 }
-GH_ENV = {"GITHUB_TOKEN": "GH_TOKEN_VALUE", "GITHUB_REPOSITORY": "kartik-pareek-ai/video-to-anime"}
+GH_ENV = {"GITHUB_TOKEN": "GH_TOKEN_VALUE", "GITHUB_REPOSITORY": "kartikkparik/video-to-anime"}
 
 
 class FakeResp:
@@ -289,7 +289,7 @@ class FakeReleaseStore:
             release_id=42,
             tag="upload-test-tag",
             asset_name="video.mp4",
-            public_url="https://github.com/kartik-pareek-ai/video-to-anime/releases/download/upload-test-tag/video.mp4",
+            public_url="https://github.com/kartikkparik/video-to-anime/releases/download/upload-test-tag/video.mp4",
         )
         self.calls = []
 
@@ -363,7 +363,7 @@ def test_upload_all_publishes_instagram_then_deletes_release_asset(tmp_path, mon
     assert [r.status for r in outcome.results] == ["dry_run", "uploaded"]
     ig = outcome.results[1]
     assert ig.video_id == "media1" and ig.url == "https://www.instagram.com/reel/xyz/"
-    assert ("store", "GH_TOKEN_VALUE", "kartik-pareek-ai/video-to-anime") in events
+    assert ("store", "GH_TOKEN_VALUE", "kartikkparik/video-to-anime") in events
     assert "ig_container" in events and "ig_status" in events and "ig_publish" in events
     assert stores[0].calls == [("create", "video.mp4"), ("delete", "upload-test-tag")]
     # Store creation happened before Instagram work; its cleanup record is last.
@@ -452,7 +452,7 @@ def test_github_release_store_creates_uploads_and_deletes(tmp_path, monkeypatch)
                 201,
                 {
                     "id": 77,
-                    "browser_download_url": "https://github.com/kartik-pareek-ai/video-to-anime/releases/download/upload-99/video.mp4",
+                    "browser_download_url": "https://github.com/kartikkparik/video-to-anime/releases/download/upload-99/video.mp4",
                 },
             )
         raise AssertionError(f"unexpected POST {url}")

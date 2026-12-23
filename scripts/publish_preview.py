@@ -12,7 +12,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-BASE_URL = "https://kartik-pareek-ai.github.io/video-to-anime"
+BASE_URL = "https://kartikkparik.github.io/2d-spirit"
 
 
 def fetch(url: str, dest: Path) -> bool:
