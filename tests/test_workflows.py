@@ -132,7 +132,7 @@ def test_cloudflare_worker_files_and_config():
     assert 'name = "moksh-daily-dispatch"' in wrangler
     assert 'main = "src/index.mjs"' in wrangler
     assert 'crons = ["*/5 20-22 * * *"]' in wrangler
-    assert 'GITHUB_REPO = "video-to-anime"' in wrangler
+    assert 'GITHUB_REPO = "2d-spirit"' in wrangler
     assert 'GITHUB_WORKFLOW = "daily-video.yml"' in wrangler
     assert "PRIMARY_HOUR_UTC = 20" in worker
     assert "PRIMARY_MINUTE_UTC = 30" in worker
