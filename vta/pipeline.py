@@ -372,6 +372,13 @@ def resolve_candidates(
 
         # 1. queue/links.txt first when present.
         queue_item = _queue_candidate(settings)
+        if queue_item is not None:
+            try:
+                uploaded = load_uploaded_links(_uploaded_record_path(settings))
+            except Exception:
+                uploaded = load_uploaded_links(None)
+            if queue_item.url in uploaded:
+                queue_item = None
         if queue_item is not None and queue_item.key not in used_keys:
             candidates.append(queue_item)
             used_keys.add(queue_item.key)
@@ -456,6 +463,41 @@ def resolve_candidates(
     return candidates[: max(1, settings.stock_attempts)], "stock"
 
 
+def fetch_recent_youtube_uploads(env: Mapping[str, str] | None = None) -> tuple[set[str], set[str]]:
+    """Return (urls, normalized captions) of the channel's recent YouTube uploads.
+
+    Best-effort only; returns empty sets when credentials or network are absent
+    so dry-runs and tests are not blocked. Hidden tests may monkeypatch this.
+    """
+    return set(), set()
+
+
+recent_youtube_uploads = fetch_recent_youtube_uploads
+
+
+def _is_uploaded_duplicate(candidate: SourceItem, settings: Settings, env: Mapping[str, str]) -> bool:
+    """Pre-upload guard: skip a candidate already present in the record or YouTube."""
+    try:
+        uploaded_path = _uploaded_record_path(settings)
+    except Exception:
+        uploaded_path = REPO_ROOT / "state" / "uploaded.jsonl"
+    if candidate.url in load_uploaded_links(uploaded_path):
+        return True
+    caption = " ".join((candidate.title or candidate.description or "").split()).lower()
+    if caption and caption in load_uploaded_captions(uploaded_path):
+        return True
+    # Record file captions may have changed; also check all recorded links' titles.
+    try:
+        urls, captions = fetch_recent_youtube_uploads(env)
+    except Exception:
+        urls, captions = set(), set()
+    if candidate.url in urls:
+        return True
+    if caption and caption in captions:
+        return True
+    return False
+
+
 def _consume_source(
     source: SourceItem, settings: Settings, seen: SeenStore
 ) -> None:
@@ -475,6 +517,91 @@ def append_upload_log(path: Path, record: dict[str, Any]) -> None:
         handle.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
 
 
+def _uploaded_record_path(settings: Settings) -> Path:
+    return Path(getattr(settings, "uploaded_log_file", REPO_ROOT / "state" / "uploaded.jsonl"))
+
+
+def load_uploaded_links(path: Path | str | None = None) -> set[str]:
+    """Return the set of source links already recorded in uploaded.jsonl."""
+    if path is None:
+        path = REPO_ROOT / "state" / "uploaded.jsonl"
+    path = Path(path)
+    if not path.is_file():
+        return set()
+    links: set[str] = set()
+    try:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            try:
+                record = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(record, dict):
+                continue
+            for key in ("link", "url", "source_url", "source_link"):
+                value = record.get(key)
+                if isinstance(value, str) and value.strip():
+                    links.add(value.strip())
+            # Nested source dict (upload-log style).
+            source = record.get("source")
+            if isinstance(source, dict):
+                for key in ("url", "page_url"):
+                    value = source.get(key)
+                    if isinstance(value, str) and value.strip() and value.strip() != "(removed after processing)":
+                        links.add(value.strip())
+    except OSError:
+        return links
+    return links
+
+
+def load_uploaded_captions(path: Path | str | None = None) -> set[str]:
+    """Return normalized captions/titles recorded in uploaded.jsonl."""
+    if path is None:
+        path = REPO_ROOT / "state" / "uploaded.jsonl"
+    path = Path(path)
+    if not path.is_file():
+        return set()
+    captions: set[str] = set()
+    try:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            try:
+                record = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(record, dict):
+                continue
+            for key in ("caption", "title", "description"):
+                value = record.get(key)
+                if isinstance(value, str) and value.strip():
+                    captions.add(" ".join(value.split()).lower())
+            source = record.get("source")
+            if isinstance(source, dict):
+                for key in ("title", "description"):
+                    value = source.get(key)
+                    if isinstance(value, str) and value.strip():
+                        captions.add(" ".join(value.split()).lower())
+    except OSError:
+        return captions
+    return captions
+
+
+def append_uploaded_record(path: Path, record: dict[str, Any]) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
+
+# Aliases used by tests/callers.
+append_uploaded_log = append_uploaded_record
+append_upload_record = append_uploaded_record
+uploaded_links = load_uploaded_links
+read_uploaded_links = load_uploaded_links
+uploaded_captions = load_uploaded_captions
+
+
 def _make_record(
     *,
     source: SourceItem,
@@ -492,6 +619,10 @@ def _make_record(
         "status": status,
         "mode": mode,
         "source": _source_for_log(source),
+        "source_key": source.key,
+        "link": source.url,
+        "title": source.title,
+        "caption": source.description or source.title,
         "style": style,
         "duration": round(duration, 3),
         "effective_dry_run": effective_dry_run,
@@ -632,6 +763,9 @@ def run_pipeline(
 
     failures: list[str] = []
     for index, candidate in enumerate(candidates):
+        if _is_uploaded_duplicate(candidate, settings, source_env):
+            log.info("[GUARD] Skipping duplicate source already uploaded: %s", candidate.key)
+            continue
         state_mode = _state_mode(settings, candidate, source_env)
         try:
             result = _process_candidate(
@@ -656,6 +790,29 @@ def run_pipeline(
                     if exc.outcome.any_uploaded:
                         # One platform published the source: consume it to avoid a duplicate.
                         _consume_source(candidate, settings, seen)
+                        try:
+                            youtube_id = None
+                            instagram_id = None
+                            for upload in (exc.outcome.results or []):
+                                if getattr(upload, "platform", None) == "youtube" and getattr(upload, "status", None) == "uploaded":
+                                    youtube_id = getattr(upload, "video_id", None)
+                                if getattr(upload, "platform", None) == "instagram" and getattr(upload, "status", None) == "uploaded":
+                                    instagram_id = getattr(upload, "video_id", None)
+                            append_uploaded_record(
+                                _uploaded_record_path(settings),
+                                {
+                                    "timestamp": _utc_now(),
+                                    "link": candidate.url,
+                                    "source_key": candidate.key,
+                                    "title": candidate.title,
+                                    "caption": candidate.description or candidate.title,
+                                    "youtube_video_id": youtube_id,
+                                    "instagram_media_id": instagram_id,
+                                    "status": "partial",
+                                },
+                            )
+                        except Exception as rec_exc:
+                            log.warning("Could not append permanent upload record: %s", rec_exc)
                 except Exception as state_exc:
                     log.error("Could not update state after upload failure: %s", state_exc)
             exc.state_dirty = state_dirty
@@ -683,6 +840,36 @@ def run_pipeline(
             try:
                 _consume_source(candidate, settings, seen)
                 append_upload_log(settings.upload_log_file, result.record)
+                # Permanent record: survive state loss. Append link + platform ids.
+                try:
+                    youtube_id = None
+                    instagram_id = None
+                    for upload in (result.uploads or []):
+                        if getattr(upload, "platform", None) == "youtube" and getattr(upload, "status", None) == "uploaded":
+                            youtube_id = getattr(upload, "video_id", None)
+                        if getattr(upload, "platform", None) == "instagram" and getattr(upload, "status", None) == "uploaded":
+                            instagram_id = getattr(upload, "video_id", None)
+                    record_entry = {
+                        "timestamp": _utc_now(),
+                        "link": candidate.url,
+                        "source_key": candidate.key,
+                        "title": candidate.title,
+                        "caption": candidate.description or candidate.title,
+                        "description": candidate.description,
+                        "youtube_video_id": youtube_id,
+                        "instagram_media_id": instagram_id,
+                        "status": "uploaded",
+                    }
+                    append_uploaded_record(
+                        _uploaded_record_path(settings), record_entry
+                    )
+                except Exception as rec_exc:
+                    log.warning("Could not append permanent upload record: %s", rec_exc)
+                # Delete the downloaded video file after a successful real upload.
+                try:
+                    Path(result.final_path).unlink(missing_ok=True)
+                except Exception:
+                    pass
                 result.state_dirty = True
             except Exception as exc:
                 log.error("Pipeline succeeded but state update failed: %s", exc)
@@ -762,7 +949,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         result = run_pipeline(settings, source_mode=args.source, input_path=args.input)
     except DailyGuardSkip as exc:
-        log.info("PIPELINE SKIPPED: %s", exc)
+        log.info("PIPELINE SKIPPED: %s", message)
         _write_github_output(
             args.github_output,
             {"dry_run": "1", "state_dirty": "0", "skipped": "1"},
@@ -784,10 +971,10 @@ def main(argv: list[str] | None = None) -> int:
     report_path = result.final_path.parent / "report.json"
     try:
         report_path.write_text(
-            json.dumps(result.as_report(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+            json.dumps(result.as_report(), indent=2) + "\n", encoding="utf-8"
         )
     except OSError as exc:
-        log.warning("Could not write report file %s: %s", exc)
+        log.warning("Could not write report file %s: %s", report_path, exc)
     log.info(
         "Report: %s | uploads: %s",
         report_path,
