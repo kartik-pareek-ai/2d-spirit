@@ -620,7 +620,7 @@ def _make_record(
         "mode": mode,
         "source": _source_for_log(source),
         "source_key": source.key,
-        "link": source.url,
+        "link": "(removed after processing)" if source.kind == "queue" else source.url,
         "title": source.title,
         "caption": source.description or source.title,
         "style": style,
@@ -949,7 +949,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         result = run_pipeline(settings, source_mode=args.source, input_path=args.input)
     except DailyGuardSkip as exc:
-        log.info("[DAILY_GUARD] %s", exc)
+        log.info("[DAILY_GUARD] %s", message)
         _write_github_output(
             args.github_output,
             {"dry_run": "1", "state_dirty": "0", "skipped": "1"},

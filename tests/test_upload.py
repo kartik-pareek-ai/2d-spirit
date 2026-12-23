@@ -164,10 +164,15 @@ def test_build_metadata_limits_and_credit():
     )
     assert build_metadata(anime_query, "Hayao", 10).title == "Anime City Night #Shorts"
 
-    queue = SourceItem(key="url:1", kind="queue", url="https://example.com/viral", page_url="https://example.com/viral")
+    queue = SourceItem(key="url:1", kind="queue", url="https://example.com/viral", page_url="https://instagram.com/viralprofile")
     qmeta = build_metadata(queue, "Shinkai", 50.0)
     assert qmeta.title == "Anime Style Edit #Shorts"
-    assert "Source: https://example.com/viral" in qmeta.description
+    assert "Credit: @viralprofile" in qmeta.description
+    assert "Credit: @viralprofile" in qmeta.caption
+    assert "Source:" not in qmeta.description
+    assert "Source:" not in qmeta.caption
+    assert "https://example.com/viral" not in qmeta.description
+    assert "https://example.com/viral" not in qmeta.caption
 
     local = SourceItem(key="local:x", kind="local", url="/tmp/x.mp4")
     lmeta = build_metadata(local, "Hayao", 2.5)
@@ -184,6 +189,18 @@ def test_build_metadata_limits_and_credit():
     )
     big = build_metadata(huge, "Hayao", 30)
     assert len(big.title) <= 100 and len(big.caption) <= 2200 and len(big.description) <= 5000
+
+
+def test_queue_metadata_has_no_instagram_link():
+    queue = SourceItem(
+        key="url:2", kind="queue", url="https://example.com/viral",
+        page_url="https://www.instagram.com/someuser/",
+    )
+    meta = build_metadata(queue, "Shinkai", 10.0)
+    assert "instagram.com" not in meta.description
+    assert "instagram.com" not in meta.caption
+    assert "Credit: @someuser" in meta.description
+    assert "Credit: @someuser" in meta.caption
 
 
 def test_youtube_real_upload_request_sequence(tmp_path, caplog, monkeypatch):
@@ -435,7 +452,7 @@ def test_github_release_store_creates_uploads_and_deletes(tmp_path, monkeypatch)
                 201,
                 {
                     "id": 77,
-                    "browser_download_url": "https://github.com/owner/repo/releases/download/upload-99/video.mp4",
+                    "browser_download_url": "https://github.com/kartik-pareek-ai/video-to-anime/releases/download/upload-99/video.mp4",
                 },
             )
         raise AssertionError(f"unexpected POST {url}")
