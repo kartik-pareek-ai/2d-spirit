@@ -4,7 +4,7 @@ import test from "node:test";
 import { handleScheduled } from "../src/index.mjs";
 
 const ENV = {
-  GITHUB_OWNER: "kartik-pareek-ai",
+  GITHUB_OWNER: "kartikkparik",
   GITHUB_REPO: "video-to-anime",
   GITHUB_WORKFLOW: "daily-video.yml",
   GITHUB_REF: "main",

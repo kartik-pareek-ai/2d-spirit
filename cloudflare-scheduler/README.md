@@ -17,7 +17,7 @@ Cloudflare Workers Free limits ke andar aata hai. GitHub Actions usage same
 rehta hai.
 
 GitHub fine-grained PAT chahiye:
-- Repository access: sirf `kartik-pareek-ai/video-to-anime`
+- Repository access: sirf `kartikkparik/video-to-anime`
 - Permissions: **Actions: Read and write** (workflow dispatch aur run reads)
 
 Token sirf Cloudflare secret `GITHUB_TOKEN` me rahega. Token ko chat me paste

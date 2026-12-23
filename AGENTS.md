@@ -1,11 +1,11 @@
 # AGENTS.md — Video to Anime
 
-Guidance for coding agents working in `kartik-pareek-ai/video-to-anime`.
+Guidance for coding agents working in `kartikkparik/video-to-anime`.
 
 ## Scope and hard rules
 
-- This repo is standalone. **Do not touch** `kartik-pareek-ai/faceless-channel`
-  or `kartik-pareek-ai/webmango` (code, secrets, workflows, state).
+- This repo is standalone. **Do not touch** `kartikkparik/faceless-channel`
+  or `kartikkparik/webmango` (code, secrets, workflows, state).
 - Never commit secrets, cookies, tokens, `.env` files, rendered videos or build
   output. Secret **names** are documented in `README.md`; values only live in
   GitHub Actions secrets.

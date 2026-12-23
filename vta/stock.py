@@ -15,7 +15,7 @@ log = logging.getLogger("vta.stock")
 
 PEXELS_SEARCH_URL = "https://api.pexels.com/v1/videos/search"
 PIXABAY_VIDEOS_URL = "https://pixabay.com/api/videos/"
-USER_AGENT = "video-to-anime/1.0 (+https://github.com/kartik-pareek-ai/video-to-anime)"
+USER_AGENT = "video-to-anime/1.0 (+https://github.com/kartikkparik/video-to-anime)"
 
 # A rotating pool keeps daily stock picks varied.
 QUERIES: tuple[str, ...] = (
