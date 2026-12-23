@@ -129,12 +129,12 @@ def _is_placeholder_credit(text: str) -> bool:
 
 
 def _credit_text(credit: str) -> str:
-    """Normalise a source credit into the 'Video by ...' wording."""
+    """Normalise a source credit into the 'Credit: ...' wording."""
     text = str(credit or "").strip()
     prefix = "credit:"
     if text.lower().startswith(prefix):
         text = text[len(prefix):].strip()
-        return f"Video by {text}" if text else ""
+        return f"Credit: {text}" if text else ""
     return text
 
 
@@ -167,8 +167,14 @@ def build_metadata(
     source_lines: list[str] = []
     if source.page_url and source.kind == "stock":
         source_lines.append(source.page_url)
-    elif source.page_url and source.kind == "queue":
-        source_lines.append(f"Source: {source.page_url}")
+    # Queue sources never expose the source/reel link. When no credit was
+    # supplied but the page URL points at Instagram, derive a profile credit.
+    if source.kind == "queue" and not str(source.credit or "").strip() and source.page_url:
+        page_url = str(source.page_url)
+        if "instagram.com" in page_url.lower():
+            segment = page_url.split("?")[0].rstrip("/").rsplit("/", 1)[-1]
+            if segment:
+                credit_text = f"Credit: @{segment}"
     credit_line = "\n".join([credit_text, *source_lines]).strip()
 
     original_text = str(getattr(source, "description", "") or getattr(source, "title", "") or "").strip()
@@ -178,10 +184,12 @@ def build_metadata(
         # avoid duplicating the title when no separate caption exists
         original_text = ""
 
-    # Credit is Instagram only, so the YouTube description stays clean.
+    # Credit for queue sources goes into the YouTube description too (no links).
     desc_parts: list[str] = []
     if original_text:
         desc_parts.append(original_text)
+    if source.kind == "queue" and credit_text:
+        desc_parts.append(credit_text)
     desc_parts.extend(source_lines)
     desc_parts.append("#shorts #reels")
     description = "\n\n".join(desc_parts)[:5000]
@@ -190,7 +198,7 @@ def build_metadata(
     if original_text:
         caption_parts.append(original_text)
     caption_parts.append("#shorts #reels")
-    if credit_line:
+    if credit_line and credit_text not in "\n".join(caption_parts):
         # Credit is the very last line of the Instagram caption.
         caption_parts.append(credit_line)
     caption = "\n\n".join(caption_parts)[:2200]
@@ -303,7 +311,7 @@ def upload_youtube(
     if upload_response.status_code not in (200, 201):
         raise UploadError(
             f"YouTube resumable session failed (HTTP {upload_response.status_code}): "
-            f"{upload_response.text[:300]}"
+            f"{session_response.text[:300]}"
         )
     try:
         video_id = str(upload_response.json()["id"])
