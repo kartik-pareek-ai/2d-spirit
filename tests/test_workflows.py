@@ -63,7 +63,7 @@ def test_daily_workflow_artifact_state_commit_and_cleanup_guards():
     assert "if: success() && steps.run.outputs.dry_run == '1' && steps.run.outputs.skipped != '1'" in DAILY
     assert "actions/upload-artifact@v4" in DAILY
     assert "if: always() && !cancelled() && steps.run.outputs.state_dirty == '1'" in DAILY
-    assert "git add queue/links.txt state/seen.json state/upload_log.jsonl" in DAILY
+    assert "git add queue/links.txt state/seen.json state/upload_log.jsonl state/uploaded.jsonl" in DAILY
     assert "git pull --rebase origin main && git push origin HEAD:main" in DAILY
     assert "if: always()" in DAILY
     assert "rm -rf build tools dist" in DAILY

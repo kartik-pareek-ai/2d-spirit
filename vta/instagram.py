@@ -845,11 +845,31 @@ def instagram_candidates(
     max_candidates: int = 50,
     rng: random.Random | None = None,
     profile_limit: int = 50,
+    uploaded_links: Iterable[str] | None = None,
+    uploaded_file: str | Path | None = None,
+    uploaded_log_file: str | Path | None = None,
+    uploaded_record_file: str | Path | None = None,
 ) -> list[SourceItem]:
     """Build unseen Instagram candidates: one random profile first, then backups."""
     rng = rng if rng is not None else random
     seen = {str(key) for key in (seen_keys or [])}
     used: set[str] = set(seen)
+    # Permanent record: never re-add a link already uploaded.
+    uploaded_path = uploaded_file or uploaded_log_file or uploaded_record_file
+    uploaded_link_set: set[str] = set(uploaded_links or [])
+    uploaded_caption_set: set[str] = set()
+    try:
+        from .pipeline import load_uploaded_links, load_uploaded_captions
+
+        if uploaded_path:
+            uploaded_link_set |= load_uploaded_links(uploaded_path)
+            uploaded_caption_set |= load_uploaded_captions(uploaded_path)
+        else:
+            # Fall back to the default record location.
+            uploaded_link_set |= load_uploaded_links(None)
+            uploaded_caption_set |= load_uploaded_captions(None)
+    except Exception:
+        pass
     candidates: list[SourceItem] = []
     profile_list = [str(item).strip() for item in (profiles or []) if str(item).strip()]
     rng.shuffle(profile_list)
@@ -867,6 +887,11 @@ def instagram_candidates(
             if not reel_keys.isdisjoint(used):
                 continue
             if is_personal_video(_reel_search_text(reel)):
+                continue
+            if reel.url in uploaded_link_set:
+                continue
+            caption = " ".join((reel.title or reel.description or "").split()).lower()
+            if caption and caption in uploaded_caption_set:
                 continue
             fresh.append(reel)
         if not fresh:
@@ -892,6 +917,8 @@ def instagram_candidates(
     for link in backup_links or []:
         url = str(link).strip()
         if not url:
+            continue
+        if url in uploaded_link_set:
             continue
         key = queue_seen_key(url)
         if not {key, instagram_seen_key(url)}.isdisjoint(used):

@@ -37,6 +37,7 @@ def settings(tmp_path: Path) -> Settings:
         queue_file=tmp_path / "queue" / "links.txt",
         seen_file=tmp_path / "state" / "seen.json",
         upload_log_file=tmp_path / "state" / "upload_log.jsonl",
+        uploaded_log_file=tmp_path / "state" / "uploaded.jsonl",
         build_dir=tmp_path / "build",
         dist_dir=tmp_path / "dist",
         models_dir=models_dir,
