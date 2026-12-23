@@ -42,5 +42,5 @@ def test_build_metadata_ignores_ytdlp_placeholder_credit_line():
     assert "Video by twistverse.studio" not in meta.description
     assert meta.caption.startswith("Anime Style Edit #Shorts")
     assert "Video by twistverse.studio" not in meta.caption
-    assert meta.caption.rstrip().endswith("Video by @twistverse.studio")
-    assert meta.caption.count("Video by") == 1
+    assert meta.caption.rstrip().endswith("Credit: @twistverse.studio")
+    assert meta.caption.count("Credit:") == 1
