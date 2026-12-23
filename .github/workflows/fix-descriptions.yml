@@ -30,6 +30,12 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install Python dependencies
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
       - name: Fix descriptions
         run: |
           set -euo pipefail
@@ -42,12 +48,31 @@ jobs:
           import urllib.parse
           import urllib.request
 
-          required = [
-              "YOUTUBE_CLIENT_ID",
-              "YOUTUBE_CLIENT_SECRET",
-              "YOUTUBE_REFRESH_TOKEN",
+          import requests
+
+          client_id = os.getenv("YOUTUBE_CLIENT_ID", "").strip()
+          client_secret = os.getenv("YOUTUBE_CLIENT_SECRET", "").strip()
+          refresh_token = os.getenv("YOUTUBE_REFRESH_TOKEN", "").strip()
+
+          print("YouTube OAuth diagnostics:", file=sys.stderr)
+          print("YOUTUBE_CLIENT_ID length: " + str(len(client_id)), file=sys.stderr)
+          print("YOUTUBE_CLIENT_SECRET length: " + str(len(client_secret)), file=sys.stderr)
+          print("YOUTUBE_REFRESH_TOKEN length: " + str(len(refresh_token)), file=sys.stderr)
+          if client_id:
+              print(
+                  "YOUTUBE_CLIENT_ID preview: " + client_id[:12] + "..." + client_id[-8:],
+                  file=sys.stderr,
+              )
+
+          missing = [
+              name
+              for name, value in (
+                  ("YOUTUBE_CLIENT_ID", client_id),
+                  ("YOUTUBE_CLIENT_SECRET", client_secret),
+                  ("YOUTUBE_REFRESH_TOKEN", refresh_token),
+              )
+              if not value
           ]
-          missing = [name for name in required if not os.getenv(name, "").strip()]
           if missing:
               print("Missing required YouTube secrets: " + ", ".join(missing), file=sys.stderr)
               sys.exit(1)
@@ -77,23 +102,28 @@ jobs:
                       payload = {"raw": raw}
                   return error.code, payload
 
-          token_body = urllib.parse.urlencode({
-              "client_id": os.environ["YOUTUBE_CLIENT_ID"],
-              "client_secret": os.environ["YOUTUBE_CLIENT_SECRET"],
-              "refresh_token": os.environ["YOUTUBE_REFRESH_TOKEN"],
-              "grant_type": "refresh_token",
-          }).encode("utf-8")
-          token_request = urllib.request.Request(
-              "https://oauth2.googleapis.com/token",
-              data=token_body,
-              method="POST",
-          )
           try:
-              with urllib.request.urlopen(token_request) as response:
-                  token_payload = json.loads(response.read().decode("utf-8"))
-          except urllib.error.HTTPError as error:
-              raw = error.read().decode("utf-8", errors="replace")
-              print("YouTube OAuth token refresh failed: " + raw, file=sys.stderr)
+              token_response = requests.post(
+                  "https://oauth2.googleapis.com/token",
+                  data={
+                      "client_id": client_id,
+                      "client_secret": client_secret,
+                      "refresh_token": refresh_token,
+                      "grant_type": "refresh_token",
+                  },
+                  timeout=40,
+              )
+          except requests.RequestException as exc:
+              print("YouTube OAuth token refresh request failed: " + str(exc)[:300], file=sys.stderr)
+              sys.exit(1)
+          if token_response.status_code != 200:
+              print("YouTube OAuth token refresh failed: " + token_response.text, file=sys.stderr)
+              sys.exit(1)
+          try:
+              token_payload = token_response.json()
+          except ValueError as exc:
+              print("YouTube OAuth token refresh returned invalid JSON: " + str(exc), file=sys.stderr)
+              print(token_response.text, file=sys.stderr)
               sys.exit(1)
           access_token = token_payload.get("access_token")
           if not access_token:
