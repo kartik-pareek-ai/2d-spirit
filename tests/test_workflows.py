@@ -72,4 +72,85 @@ def test_daily_workflow_artifact_state_commit_and_cleanup_guards():
 def test_ci_workflow_runs_unit_and_real_sample_e2e():
     assert "pull_request:" in CI
     assert "branches: [main]" in CI
-    assert "permissions:" in CI and "contents: read" in DAILY is False and "contents: read" in CI
+    assert "workflow_dispatch:" in CI
+    assert "permissions:" in CI and "contents: read" in CI
+    assert 'pytest -q -m "not e2e"' in CI
+    assert "pytest -q -m e2e -s" in CI
+    assert 'DRY_RUN: "1"' in CI
+    assert "ffmpeg" in CI
+    assert "Cache AnimeGANv3 models" not in CI
+
+
+def test_readme_and_agents_document_all_secret_names_and_setup():
+    for doc_name, doc in (("README.md", README), ("AGENTS.md", AGENTS)):
+        for name in (
+            *YOUTUBE_SECRET_NAMES,
+            *INSTAGRAM_SECRET_NAMES,
+            "PEXELS_API_KEY",
+            "PIXABAY_API_KEY",
+            "YTDLP_COOKIES_B64",
+            "GITHUB_TOKEN",
+        ):
+            assert name in doc, f"{name} missing from {doc_name}"
+    assert "GitHub Actions" in README and "queue/links.txt" in README
+    assert "workflow_dispatch" in README or "Run workflow" in README
+    assert "DRY_RUN" in README and "--source sample" in README
+    assert "Not verifiable without the real credentials" in README
+    assert "faceless-channel" in AGENTS and "webmango" in AGENTS
+
+
+def test_repo_queue_is_valid_and_has_unique_links():
+    queue = LinkQueue(REPO_ROOT / "queue" / "links.txt")
+    links = queue.links()
+    assert links, "repo queue must contain the refilled links from backup"
+    assert len(links) == len(set(links)), "repo queue must not contain duplicate links"
+    text = (REPO_ROOT / "queue" / "links.txt").read_text(encoding="utf-8")
+    assert text.startswith("#")
+    for line in text.splitlines():
+        stripped = line.strip()
+        assert not stripped or stripped.startswith("#") or stripped.startswith("http"), (
+            "queue lines must be comments or http(s) URLs"
+        )
+
+
+def test_state_files_are_clean_templates():
+    assert '"keys": []' in (REPO_ROOT / "state" / "seen.json").read_text(encoding="utf-8")
+    assert (REPO_ROOT / "state" / "upload_log.jsonl").read_text(encoding="utf-8").strip() == ""
+
+
+def test_sample_fixture_is_committed_and_not_empty():
+    sample = REPO_ROOT / "sample" / "sample.mp4"
+    assert sample.exists()
+    assert sample.stat().st_size > 10_000
+
+
+def test_cloudflare_worker_files_and_config():
+    root = REPO_ROOT / "cloudflare-scheduler"
+    wrangler = (root / "wrangler.toml").read_text(encoding="utf-8")
+    worker = (root / "src" / "index.mjs").read_text(encoding="utf-8")
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    assert 'name = "moksh-daily-dispatch"' in wrangler
+    assert 'main = "src/index.mjs"' in wrangler
+    assert 'crons = ["*/5 20-22 * * *"]' in wrangler
+    assert 'GITHUB_REPO = "video-to-anime"' in wrangler
+    assert 'GITHUB_WORKFLOW = "daily-video.yml"' in wrangler
+    assert "PRIMARY_HOUR_UTC = 20" in worker
+    assert "PRIMARY_MINUTE_UTC = 30" in worker
+    assert "MAX_RUNS_PER_DAY = 3" in worker
+    assert "inputs: WORKFLOW_INPUTS" in worker
+    assert "GITHUB_TOKEN" in worker and "GITHUB_TOKEN" in readme
+    assert "npx wrangler deploy" in readme
+    assert "npx wrangler secret put GITHUB_TOKEN" in readme
+    assert "npx wrangler triggers list" in readme
+
+
+def test_cloudflare_worker_node_tests_pass():
+    root = REPO_ROOT / "cloudflare-scheduler"
+    completed = subprocess.run(
+        ["node", "--test", str(root / "test" / "worker.test.mjs")],
+        cwd=REPO_ROOT,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stdout + completed.stderr
