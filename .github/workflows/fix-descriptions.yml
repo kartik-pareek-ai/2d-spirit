@@ -1,0 +1,231 @@
+name: Fix existing descriptions
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only print the planned changes; do not call videos.update"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  fix-descriptions:
+    name: Fix existing YouTube descriptions
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DRY_RUN: ${{ inputs.dry_run }}
+      YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+      YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+      YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fix descriptions
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import sys
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+
+          required = [
+              "YOUTUBE_CLIENT_ID",
+              "YOUTUBE_CLIENT_SECRET",
+              "YOUTUBE_REFRESH_TOKEN",
+          ]
+          missing = [name for name in required if not os.getenv(name, "").strip()]
+          if missing:
+              print("Missing required YouTube secrets: " + ", ".join(missing), file=sys.stderr)
+              sys.exit(1)
+
+          dry_run = os.getenv("DRY_RUN", "true").strip().lower() == "true"
+
+          def request_json(method, url, *, params=None, data=None, headers=None):
+              if params:
+                  url = url + "?" + urllib.parse.urlencode(params)
+              body = None
+              if data is not None:
+                  body = json.dumps(data).encode("utf-8")
+              request = urllib.request.Request(url, data=body, method=method)
+              for key, value in (headers or {}).items():
+                  request.add_header(key, value)
+              if body is not None:
+                  request.add_header("Content-Type", "application/json")
+              try:
+                  with urllib.request.urlopen(request) as response:
+                      raw = response.read().decode("utf-8")
+                      return response.status, json.loads(raw) if raw.strip() else {}
+              except urllib.error.HTTPError as error:
+                  raw = error.read().decode("utf-8", errors="replace")
+                  try:
+                      payload = json.loads(raw)
+                  except json.JSONDecodeError:
+                      payload = {"raw": raw}
+                  return error.code, payload
+
+          token_body = urllib.parse.urlencode({
+              "client_id": os.environ["YOUTUBE_CLIENT_ID"],
+              "client_secret": os.environ["YOUTUBE_CLIENT_SECRET"],
+              "refresh_token": os.environ["YOUTUBE_REFRESH_TOKEN"],
+              "grant_type": "refresh_token",
+          }).encode("utf-8")
+          token_request = urllib.request.Request(
+              "https://oauth2.googleapis.com/token",
+              data=token_body,
+              method="POST",
+          )
+          try:
+              with urllib.request.urlopen(token_request) as response:
+                  token_payload = json.loads(response.read().decode("utf-8"))
+          except urllib.error.HTTPError as error:
+              raw = error.read().decode("utf-8", errors="replace")
+              print("YouTube OAuth token refresh failed: " + raw, file=sys.stderr)
+              sys.exit(1)
+          access_token = token_payload.get("access_token")
+          if not access_token:
+              print("YouTube OAuth response had no access_token", file=sys.stderr)
+              sys.exit(1)
+          auth_headers = {"Authorization": "Bearer " + access_token}
+
+          status, channel_payload = request_json(
+              "GET",
+              "https://www.googleapis.com/youtube/v3/channels",
+              params={"part": "id", "mine": "true"},
+              headers=auth_headers,
+          )
+          if status != 200:
+              print("Could not read the authenticated YouTube channel: " + json.dumps(channel_payload), file=sys.stderr)
+              sys.exit(1)
+          channel_items = channel_payload.get("items", [])
+          if not channel_items:
+              print("No YouTube channel was found for this token", file=sys.stderr)
+              sys.exit(1)
+          channel_id = channel_items[0]["id"]
+
+          def profile_from_url(url):
+              if not url:
+                  return None
+              parsed = urllib.parse.urlparse(url)
+              if "instagram.com" not in (parsed.netloc or "").lower():
+                  return None
+              parts = [part for part in parsed.path.split("/") if part]
+              if len(parts) >= 2 and parts[1].lower() == "reel":
+                  return parts[0]
+              return parts[0] if parts else None
+
+          def clean_description(text, profile):
+              kept = []
+              for line in (text or "").splitlines():
+                  stripped = line.strip()
+                  if stripped.lower().startswith("source:"):
+                      continue
+                  if "instagram.com" in stripped.lower():
+                      cleaned_line = re.sub(r"https?://(?:www\.)?instagram\.com/\S+", "", line, flags=re.IGNORECASE)
+                      cleaned_line = re.sub(r"(?:www\.)?instagram\.com/\S+", "", cleaned_line, flags=re.IGNORECASE)
+                      if cleaned_line.strip():
+                          kept.append(cleaned_line.rstrip())
+                      continue
+                  kept.append(line)
+              kept = [line for line in kept if not line.strip().lower().startswith("credit:")]
+              while kept and not kept[-1].strip():
+                  kept.pop()
+              if profile:
+                  kept.append("Credit: @" + profile)
+              return "\n".join(kept)
+
+          records = []
+          uploaded_path = "state/uploaded.jsonl"
+          if not os.path.isfile(uploaded_path):
+              print("Missing state/uploaded.jsonl", file=sys.stderr)
+              sys.exit(1)
+          with open(uploaded_path, encoding="utf-8") as handle:
+              for line_number, line in enumerate(handle, 1):
+                  if not line.strip():
+                      continue
+                  try:
+                      record = json.loads(line)
+                  except json.JSONDecodeError as error:
+                      print("Invalid JSON on line " + str(line_number) + " of uploaded.jsonl: " + str(error), file=sys.stderr)
+                      sys.exit(1)
+                  if isinstance(record, dict) and record.get("youtube_video_id"):
+                      records.append(record)
+
+          if not records:
+              print("No uploaded YouTube videos found in state/uploaded.jsonl", file=sys.stderr)
+              sys.exit(1)
+
+          for record in records:
+              video_id = str(record["youtube_video_id"])
+              source_url = str(record.get("link") or record.get("source_url") or "")
+              profile = profile_from_url(source_url)
+
+              status, payload = request_json(
+                  "GET",
+                  "https://www.googleapis.com/youtube/v3/videos",
+                  params={"part": "snippet", "id": video_id},
+                  headers=auth_headers,
+              )
+              if status != 200:
+                  print("Could not fetch video " + video_id + ": " + json.dumps(payload), file=sys.stderr)
+                  sys.exit(1)
+              items = payload.get("items", [])
+              if not items:
+                  print("Video not found or not accessible: " + video_id, file=sys.stderr)
+                  sys.exit(1)
+              snippet = items[0].get("snippet", {})
+              if snippet.get("channelId") != channel_id:
+                  print("Video " + video_id + " is not owned by this channel", file=sys.stderr)
+                  sys.exit(1)
+
+              old_description = snippet.get("description", "") or ""
+              new_description = clean_description(old_description, profile)
+
+              print("=== " + video_id + " ===")
+              print("SOURCE_REEL: " + source_url)
+              print("PROFILE: " + (profile if profile else "(unknown)"))
+              print("OLD DESCRIPTION:")
+              print(old_description)
+              print("NEW DESCRIPTION:")
+              print(new_description)
+
+              if old_description == new_description:
+                  print("No description change needed")
+                  continue
+
+              if dry_run:
+                  print("DRY RUN: no update sent")
+                  continue
+
+              update_snippet = {}
+              for key in ("title", "description", "tags", "categoryId", "defaultLanguage", "defaultAudioLanguage"):
+                  if key in snippet:
+                      update_snippet[key] = snippet[key]
+              update_snippet["description"] = new_description
+              update_body = {"id": video_id, "snippet": update_snippet}
+
+              status, payload = request_json(
+                  "PUT",
+                  "https://www.googleapis.com/youtube/v3/videos",
+                  params={"part": "snippet"},
+                  data=update_body,
+                  headers=auth_headers,
+              )
+              if status not in (200, 201):
+                  print("YouTube update failed for " + video_id + ": " + json.dumps(payload), file=sys.stderr)
+                  sys.exit(1)
+              print("UPDATE: success")
+          PY
