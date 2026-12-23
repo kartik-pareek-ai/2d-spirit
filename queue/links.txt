@@ -1,7 +1,6 @@
 # Video to Anime: daily queue (FIFO, first link at the top)
 # Moved from backup_links.txt on 2026-12-22. One URL per line.
 # The pipeline takes the first link each day and removes it only after a successful real run.
-https://www.instagram.com/twistverse.studio/reel/DhIngq2SJAu/
 https://www.instagram.com/twistverse.studio/reel/DhGAY7VSBwg/
 https://www.instagram.com/twistverse.studio/reel/DhDa9ebyku1/
 https://www.instagram.com/twistverse.studio/reel/DhA2LfnSYFR/
