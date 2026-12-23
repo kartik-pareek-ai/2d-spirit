@@ -949,7 +949,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         result = run_pipeline(settings, source_mode=args.source, input_path=args.input)
     except DailyGuardSkip as exc:
-        log.info("PIPELINE SKIPPED: %s", message)
+        log.info("[DAILY_GUARD] %s", exc)
         _write_github_output(
             args.github_output,
             {"dry_run": "1", "state_dirty": "0", "skipped": "1"},
@@ -971,7 +971,7 @@ def main(argv: list[str] | None = None) -> int:
     report_path = result.final_path.parent / "report.json"
     try:
         report_path.write_text(
-            json.dumps(result.as_report(), indent=2) + "\n", encoding="utf-8"
+            json.dumps(result.as_report(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
     except OSError as exc:
         log.warning("Could not write report file %s: %s", report_path, exc)
