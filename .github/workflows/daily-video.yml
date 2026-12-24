@@ -16,6 +16,10 @@ on:
         type: choice
         default: "false"
         options: ["false", "true"]
+      force:
+        description: "Skip the daily upload guard"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -99,9 +103,12 @@ jobs:
           YTDLP_COOKIES: ${{ secrets.YTDLP_COOKIES }}
           COBALT_API_KEY: ${{ secrets.COBALT_API_KEY }}
           POT_SERVER_HOME: ${{ github.workspace }}/tools/bgutil-ytdlp-pot-provider/server
+          FORCE_UPLOAD: ${{ github.event.inputs.force == 'true' && '1' || '0' }}
         run: |
           set -euo pipefail
-          python -m vta.pipeline --source "${{ github.event.inputs.source || 'queue' }}" --github-output "$GITHUB_OUTPUT"
+          force_flag=""
+          if [ "${FORCE_UPLOAD:-0}" = "1" ]; then force_flag="--force-upload"; fi
+          python -m vta.pipeline --source "${{ github.event.inputs.source || 'queue' }}" --github-output "$GITHUB_OUTPUT" ${force_flag}
 
       - name: Upload dry-run video for inspection
         if: success() && steps.run.outputs.dry_run == '1' && steps.run.outputs.skipped != '1'

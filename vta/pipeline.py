@@ -738,6 +738,7 @@ def run_pipeline(
     input_path: str | Path | None = None,
     day: date | None = None,
     env: Mapping[str, str] | None = None,
+    force_upload: bool = False,
 ) -> RunResult:
     """Run the full pipeline for the selected source.
 
@@ -746,14 +747,17 @@ def run_pipeline(
     source_env: Mapping[str, str] = os.environ if env is None else env
     run_day = day or datetime.now(timezone.utc).date()
     if not settings.dry_run and has_any_upload_credentials(source_env):
-        today_ist = datetime.now(IST).date()
-        if has_real_upload_on_ist_date(settings.upload_log_file, today_ist):
-            message = (
-                f"Real upload already recorded for IST date {today_ist.isoformat()}; "
-                "skipping run"
-            )
-            log.info("[DAILY_GUARD] %s", message)
-            raise DailyGuardSkip(message)
+        if force_upload:
+            log.info("[DAILY_GUARD] skipped by force flag")
+        else:
+            today_ist = datetime.now(IST).date()
+            if has_real_upload_on_ist_date(settings.upload_log_file, today_ist):
+                message = (
+                    f"Real upload already recorded for IST date {today_ist.isoformat()}; "
+                    "skipping run"
+                )
+                log.info("[DAILY_GUARD] %s", message)
+                raise DailyGuardSkip(message)
     require_media_tools(settings)
     settings.build_dir.mkdir(parents=True, exist_ok=True)
     settings.dist_dir.mkdir(parents=True, exist_ok=True)
@@ -935,6 +939,11 @@ def _build_parser() -> argparse.ArgumentParser:
         help="force dry-run uploads and leave queue/seen state unchanged",
     )
     parser.add_argument(
+        "--force-upload",
+        action="store_true",
+        help="skip the daily upload guard for a manual test upload",
+    )
+    parser.add_argument(
         "--github-output", help="append dry_run/state_dirty/video_path for GitHub Actions"
     )
     parser.add_argument("--verbose", action="store_true")
@@ -955,7 +964,12 @@ def main(argv: list[str] | None = None) -> int:
         settings = replace(settings, dist_dir=Path(args.out_dir).expanduser().resolve())
 
     try:
-        result = run_pipeline(settings, source_mode=args.source, input_path=args.input)
+        result = run_pipeline(
+            settings,
+            source_mode=args.source,
+            input_path=args.input,
+            force_upload=args.force_upload,
+        )
     except DailyGuardSkip as exc:
         message = str(exc)
         log.info("[DAILY_GUARD] %s", message)
