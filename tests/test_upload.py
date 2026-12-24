@@ -150,8 +150,9 @@ def test_build_metadata_limits_and_credit():
     assert meta.title == "Anime Nature Waterfall #Shorts"
     assert "Video by Asha on Pexels" not in meta.description
     assert "https://www.pexels.com/video/x-1/" in meta.description
-    assert "Video by Asha on Pexels" in meta.caption
-    assert meta.caption.index("Video by Asha on Pexels") > meta.caption.index("#shorts #reels")
+    assert meta.caption.rstrip().endswith("Video by Asha on Pexels")
+    assert "#shorts #reels" not in meta.caption
+    assert "#shorts #reels" in meta.description
     assert len(meta.title) <= 100 and len(meta.description) <= 5000 and len(meta.caption) <= 2200
     assert meta.caption.startswith(meta.title)
 
@@ -166,7 +167,10 @@ def test_build_metadata_limits_and_credit():
 
     queue = SourceItem(key="url:1", kind="queue", url="https://example.com/viral", page_url="https://instagram.com/viralprofile")
     qmeta = build_metadata(queue, "Shinkai", 50.0)
-    assert qmeta.title == "Anime Style Edit #Shorts"
+    assert qmeta.title == "Anime Short"
+    assert "Anime Style Edit #Shorts" not in qmeta.title
+    assert "Anime Style Edit #Shorts" not in qmeta.caption
+    assert "#shorts #reels" not in qmeta.caption
     assert "Credit: @viralprofile" in qmeta.description
     assert "Credit: @viralprofile" in qmeta.caption
     assert "Source:" not in qmeta.description
