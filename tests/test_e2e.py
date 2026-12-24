@@ -56,10 +56,11 @@ def test_sample_clip_end_to_end_dry_run(tmp_path: Path, caplog):
     info = probe_media(final, settings.ffprobe)
     source_info = probe_media(sample, settings.ffprobe)
     assert info.has_video and info.has_audio
-    assert info.video_codec == source_info.video_codec
-    assert info.audio_codec == source_info.audio_codec
-    assert (info.width, info.height) == (source_info.width, source_info.height)
-    assert info.duration == pytest.approx(source_info.duration, abs=0.1)
+    assert info.video_codec == "h264"
+    assert info.audio_codec == "aac"
+    assert (info.width, info.height) == (720, 1280)
+    assert info.fps == pytest.approx(30.0, abs=0.5)
+    assert info.duration == pytest.approx(source_info.duration + 3.5, abs=0.5)
 
     assert [u.platform for u in result.uploads] == ["youtube", "instagram"]
     assert [u.status for u in result.uploads] == ["dry_run", "dry_run"]
@@ -72,7 +73,7 @@ def test_sample_clip_end_to_end_dry_run(tmp_path: Path, caplog):
     assert elapsed < 3600
 
     report = {
-        "check": "bundled sample -> repost as-is dry run",
+        "check": "bundled sample -> original edit dry run",
         "elapsed_seconds": round(elapsed, 2),
         "ffprobe": info.as_dict(),
         "source_probe": source_info.as_dict(),

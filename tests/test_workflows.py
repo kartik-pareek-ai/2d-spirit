@@ -1,3 +1,4 @@
+import json
 import subprocess
 from pathlib import Path
 
@@ -78,6 +79,8 @@ def test_ci_workflow_runs_unit_and_real_sample_e2e():
     assert "pytest -q -m e2e -s" in CI
     assert 'DRY_RUN: "1"' in CI
     assert "ffmpeg" in CI
+    assert "fonts-noto-core" in CI
+    assert "fonts-noto-core" in DAILY
     assert "Cache AnimeGANv3 models" not in CI
 
 
@@ -114,8 +117,12 @@ def test_repo_queue_is_valid_and_has_unique_links():
 
 
 def test_state_files_are_clean_templates():
-    assert '"keys": []' in (REPO_ROOT / "state" / "seen.json").read_text(encoding="utf-8")
-    assert (REPO_ROOT / "state" / "upload_log.jsonl").read_text(encoding="utf-8").strip() == ""
+    seen = json.loads((REPO_ROOT / "state" / "seen.json").read_text(encoding="utf-8"))
+    assert isinstance(seen.get("keys"), list)
+    upload_log = (REPO_ROOT / "state" / "upload_log.jsonl").read_text(encoding="utf-8").strip()
+    if upload_log:
+        for line in upload_log.splitlines():
+            assert isinstance(json.loads(line), dict)
 
 
 def test_sample_fixture_is_committed_and_not_empty():

@@ -31,13 +31,14 @@ jobs:
             requirements.txt
             requirements-dev.txt
 
-      - name: Install ffmpeg
+      - name: Install ffmpeg and Devanagari fonts
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-core
           ffmpeg -version | head -n 1
           ffprobe -version | head -n 1
+          fc-match -f '%{file}\n' 'Noto Sans Devanagari'
 
       - name: Install Python dependencies
         run: |

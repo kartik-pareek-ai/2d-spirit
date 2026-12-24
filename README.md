@@ -1,8 +1,9 @@
 # Video to Anime
 
-Automated daily pipeline that picks one random unseen video from Instagram
-profiles, downloads it, and uploads it as-is to a **new YouTube channel** and
-an **Instagram** account (original audio, captions and look).
+Automated daily pipeline that picks one unseen video from the queue, Instagram
+backup links or stock, downloads it, applies an **original edit** (zoom-crop,
+flip, colour tweak, intro/end cards) and uploads it to a **new YouTube channel**
+and an **Instagram** account (source audio).
 
 Everything runs on GitHub Actions `ubuntu-latest` (4 vCPU, 16 GB RAM, CPU only).
 No local PC is needed. This repository is standalone and does not share code,
@@ -18,15 +19,18 @@ Every successful run produces `dist/anime.mp4`:
 
 | Property | Value |
 | --- | --- |
-| Aspect / size | Vertical 9:16, **1080x1920** |
-| Video | H.264 High, yuv420p, 24 fps, `+faststart` |
-| Audio | **Original audio as-is** (no new voice, no re-encode) |
-| Duration | **Same as the source.** No length cap, no trim and no preview clip. |
-| Look | Original video as-is (no filter, no style change) |
+| Aspect / size | Vertical 9:16, **720x1280** |
+| Video | H.264, yuv420p, **30 fps**, `+faststart` |
+| Audio | **Source audio only** (AAC 48 kHz stereo; no new voice) |
+| Duration | **Source duration + 3.5 s** (2 s intro + 1.5 s end card). No length cap, no trim. |
+| Look | Original edit: center zoom-crop ~8%, horizontal flip, saturation +8%, contrast +5%, dark intro/end cards |
 
-The source file is copied unchanged, so there is no second encode and no
-quality gate on a re-encoded file. Only a source with a video stream and an
-audio stream is accepted.
+The source is always transformed before upload so it is materially different
+from the source reel. The 2 s intro card shows the source caption's first line
+(hook, emoji removed) and `@2d_sprit`; the 1.5 s end card shows `@2d_sprit`
+and `ऐसी कहानियों के लिए फॉलो करो`. Only a source with a video stream and an
+audio stream is accepted. Devanagari cards need `fonts-noto-core` (installed
+by CI and the daily workflow).
 
 ## Pipeline
 
@@ -44,8 +48,11 @@ audio stream is accepted.
      script mode) → **cobalt-compatible API** → **direct file** (only for direct
      video URLs). yt-dlp downloads the whole video with its original audio.
    - Stock links: direct MP4 download. Local/sample: file input.
-3. **Repost** — the downloaded file is copied to `dist/anime.mp4` unchanged. No
-   trim, crop, resize, filter, re-encode or length cap.
+3. **Original edit** — `vta/edit.py` builds `dist/anime.mp4`: center zoom-crop
+   ~8%, horizontal flip, 30 fps, saturation +8%, contrast +5%, a 2 s intro card
+   (hook line + `@2d_sprit`) and a 1.5 s end card (`@2d_sprit` + follow line).
+   The source audio is kept. The same edited file is made for dry-run uploads.
+   No length cap and no trim.
 4. **Upload**
    - YouTube Data API resumable upload with OAuth refresh token.
    - Instagram Reels through the Meta Graph API. The Reel needs a public URL, so
@@ -68,7 +75,8 @@ audio stream is accepted.
 | `vta/acquire.py` | Local/stock download, yt-dlp+POT, cobalt, direct; fallback chain |
 | `vta/stock.py` | Pexels/Pixabay search, parsing, ranking/dedupe |
 | `vta/media.py` | ffprobe/ffmpeg, preprocess, mux, quality gate, audio correlation |
-| `vta/upload.py` | `vta/release_store.py` | YouTube + Instagram uploads, dry-run, temp release asset |
+| `vta/edit.py` | Original edit: zoom-crop, flip, colour tweak, intro/end cards, 720x1280 H.264/AAC |
+| `vta/upload.py` | `vta/release_store.py` | Metadata/captions, YouTube + Instagram uploads, dry-run, temp release asset |
 | `vta/pipeline.py` | Orchestration, state policy, CLI (`python3 -m vta.pipeline`) |
 | `queue/links.txt` | Manual FIFO queue (one URL per line) |
 | `state/seen.json`, `state/upload_log.jsonl` | Dedupe set and upload history |
@@ -303,7 +311,7 @@ Three ways to get clean dry-run logs:
 Example log lines:
 
 ```text
-[DRY_RUN] YouTube: no upload (DRY_RUN=1). Would upload anime.mp4 (2845120 bytes): title='Anime Style Edit #Shorts' privacy=public
+[DRY_RUN] YouTube: no upload (DRY_RUN=1). Would upload anime.mp4 (2845120 bytes): title='जंगल की रानी' privacy=public
 [DRY_RUN] Instagram: no upload (DRY_RUN=1). Would publish Reel via Graph API: file=anime.mp4 (2845120 bytes), caption=..., public_url=<temporary GitHub release asset, deleted after upload>
 ```
 
@@ -330,13 +338,16 @@ fails with the clear `PEXELS_API_KEY`/`PIXABAY_API_KEY` or queue error.
 - `source = auto`: same queue-first order as `queue`.
 - `source = stock`: ignore the queue and pick stock.
 - `dry_run = true`: force dry-run uploads and leave state untouched. The whole
-  original video is kept in the artifact.
+  edited video is kept in the artifact.
 - `dry_run = false` (default): real upload when credentials exist; otherwise
   automatic dry-run.
 
 ### Locally
 
-Requirements: Python 3.12 and ffmpeg/ffprobe on `PATH`.
+Requirements: Python 3.12, ffmpeg/ffprobe on `PATH` and a Devanagari font
+(CI/workflow install `fonts-noto-core`). For local tests without the system
+font, set `VTA_DEVA_FONT` to a Devanagari `.ttf`; otherwise the edit test skips
+with a clear message.
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
@@ -358,9 +369,10 @@ DRY_RUN=1 python3 -m vta.pipeline --source local --input /path/to/clip.mp4
 python3 -m vta.pipeline --source auto
 ```
 
-The E2E test uses `sample/sample.mp4`, copies it unchanged as `dist/anime.mp4`,
-checks ffprobe facts against the source, logs dry-run uploads, and checks that
-state and worker directories are untouched/removed.
+The E2E test uses `sample/sample.mp4`, runs the original edit into
+`dist/anime.mp4`, checks 720x1280 H.264/AAC, 30 fps and source duration + 3.5 s
+with ffprobe, logs dry-run uploads, and checks that state and worker
+directories are untouched/removed.
 
 ## Environment variables (CLI / workflow)
 
@@ -381,9 +393,9 @@ state and worker directories are untouched/removed.
   dedupe, quality gate (good clip, blank+silent clip, wrong format, 60 s+ clip,
   duration mismatch), upload dry-run/real request sequences with fake HTTP,
   release asset cleanup, pipeline state transitions and worker cleanup.
-- Real E2E on `sample/sample.mp4`: output is an unchanged copy of the source
-  (same codecs, size and duration), dry-run upload logs emitted, state untouched,
-  worker directory removed.
+- Real E2E on `sample/sample.mp4`: output is the original edit (720x1280,
+  30 fps, H.264/AAC, duration = source + 3.5 s), dry-run upload logs emitted,
+  state untouched, worker directory removed.
 
 **Not verifiable without the real credentials (verify after adding secrets):**
 

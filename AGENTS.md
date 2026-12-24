@@ -51,14 +51,28 @@ Guidance for coding agents working in `kartikkparik/video-to-anime`.
   candidate (up to `VTA_STOCK_ATTEMPTS`). An upload failure keeps the queue link
   unless the other platform already published, in which case the source counts
   as used to avoid duplicates and the run still fails.
-- **Repost as-is.** The downloaded source file is copied unchanged to
-  `dist/anime.mp4`: no trim, crop, resize, filter, re-encode, length cap or
-  preview clip. yt-dlp fetches the whole video with its original audio in one
-  pass. `acquire()` only requires a video stream and an audio stream.
-- **Original audio only.** No text-to-speech, no voice replacement; the source
-  audio is never re-encoded.
+- **Original edit before upload.** Every run (queue, profile, backup, stock,
+  local, sample, dry-run) transforms the downloaded source into `dist/anime.mp4`:
+  center zoom-crop ~8%, horizontal flip, 30 fps, saturation +8%, contrast +5%,
+  720x1280 H.264/AAC `+faststart`, plus a 2 s dark intro card (caption hook line
+  with emoji removed + `@2d_sprit`) and a 1.5 s end card (`@2d_sprit` +
+  `ऐसी कहानियों के लिए फॉलो करो`). No trim and no length cap. `acquire()` only
+  requires a video stream and an audio stream.
+- **Source audio only.** No text-to-speech, no voice replacement, no extra
+  music; the output audio is the source audio (AAC re-encode) delayed after the
+  intro card.
+- **Devanagari font.** Intro/end cards need a Devanagari font. CI and
+  `daily-video.yml` install `fonts-noto-core`; local test skips clearly when no
+  font is found (`VTA_DEVA_FONT` overrides).
 - **Dry-run keeps the whole file.** A dry run uploads nothing and leaves the
-  complete original video in `dist/anime.mp4` for inspection.
+  complete edited video in `dist/anime.mp4` for inspection.
+- **Caption contract.** Title/hook is the first line of the source caption
+  (emoji removed); the placeholder `Anime Style Edit #Shorts` is never used for
+  queue/backup/profile reposts. Instagram caption: hook line, then source
+  hashtags, then a blank line and `Credit: @<username>` as the last line.
+  `#shorts #reels` stays in the YouTube description only, not the IG caption.
+  Username comes from `instagram.com/<username>/reel|reels|p/<code>/`, never
+  from the shortcode.
 - **Fallback chain.** The default source tries `queue/links.txt` first, then
   unseen links from `queue/backup_links.txt`, then stock. Live Instagram profile
   listing is no longer used. A failed queue link stays at the queue head.
@@ -90,14 +104,16 @@ Guidance for coding agents working in `kartikkparik/video-to-anime`.
 | `vta/acquire.py` | `SourceItem`, `AcquiredMedia`, local/stock/queue acquisition, yt-dlp+POT, cobalt, direct chain |
 | `vta/stock.py` | Pexels/Pixabay parsing, fetch, filter, rank |
 | `vta/media.py` | ffprobe, preprocess, mux, quality gate, audio correlation |
-| `vta/upload.py` | Metadata, YouTube resumable, Instagram Reels, `upload_all`, dry-run |
+| `vta/edit.py` | Original edit, intro/end cards, Devanagari font lookup |
+| `vta/upload.py` | Metadata/captions, YouTube resumable, Instagram Reels, `upload_all`, dry-run |
 | `vta/release_store.py` | Temporary GitHub release asset create/upload/delete |
 | `vta/pipeline.py` | `run_pipeline`, state transitions, CLI |
 
 ## Verify
 
 ```bash
-# Local setup (Python 3.12; ffmpeg/ffprobe must be on PATH)
+# Local setup (Python 3.12; ffmpeg/ffprobe on PATH, Devanagari font installed)
+# sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-core
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
 
@@ -114,8 +130,8 @@ DRY_RUN=1 pytest -q
 ## CI and daily workflow
 
 - `.github/workflows/ci.yml`: on `pull_request`, `push` to `main`,
-  `workflow_dispatch`. Runs unit tests, then the real sample E2E with
-  `DRY_RUN=1`. Job timeout 45 min.
+  `workflow_dispatch`. Installs `ffmpeg` and `fonts-noto-core`. Runs unit tests,
+  then the real sample E2E with `DRY_RUN=1`. Job timeout 45 min.
 - `.github/workflows/daily-video.yml`: cron `30 20 * * *` (20:30 UTC = 02:00
   IST next day) and `workflow_dispatch` (`source`:
   auto/queue/stock, default queue; `dry_run`: false/true).
@@ -161,6 +177,9 @@ When adding a secret, env var or repo variable, update **all** of:
 - **Upload API changes:** keep the no-network dry-run path and release cleanup
   `finally`; update `tests/test_upload.py` fake HTTP tests. Real API details can
   only be fully verified with credentials, so state that clearly in the PR.
+- **Edit/caption changes:** keep `apply_original_edit()` in `vta/pipeline.py`
+  before every upload (including dry-run) and update `tests/test_original_edit.py`
+  plus `tests/test_e2e.py`.
 
 ## Branch/PR checklist
 

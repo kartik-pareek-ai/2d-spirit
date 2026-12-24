@@ -38,9 +38,12 @@ def test_build_metadata_ignores_ytdlp_placeholder_credit_line():
         description="Video by twistverse.studio",
     )
     meta = build_metadata(backup, 30.0)
-    assert meta.title == "Anime Style Edit #Shorts"
+    assert meta.title == "Anime Short"
+    assert "Anime Style Edit #Shorts" not in meta.title
     assert "Video by twistverse.studio" not in meta.description
-    assert meta.caption.startswith("Anime Style Edit #Shorts")
+    assert meta.caption.startswith("Anime Short")
+    assert "Anime Style Edit #Shorts" not in meta.caption
     assert "Video by twistverse.studio" not in meta.caption
+    assert "#shorts #reels" not in meta.caption
     assert meta.caption.rstrip().endswith("Credit: @twistverse.studio")
     assert meta.caption.count("Credit:") == 1

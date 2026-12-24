@@ -19,8 +19,9 @@ from .acquire import (
     queue_seen_key,
 )
 from .config import REPO_ROOT, Settings
+from .edit import apply_original_edit
 from .logging_utils import setup_logging
-from .media import require_media_tools
+from .media import probe_media, require_media_tools
 from .queue import LinkQueue, QueueError
 from .seen import SeenStore
 from .stock import StockError, stock_candidates
@@ -31,6 +32,7 @@ from .upload import (
     UploadResult,
     build_metadata,
     has_any_upload_credentials,
+    source_hook,
     upload_all,
 )
 
@@ -662,15 +664,20 @@ def _process_candidate(
             acquired.duration,
         )
 
-        # Repost as-is: no filtering, styling, animation or processing. Copy the
-        # downloaded source to the output path and upload it unchanged.
-        import shutil as _shutil
-
+        # Original edit: zoom-crop, flip, colour tweak, 30 fps, intro/end cards.
+        # Runs on every source and also for dry-run uploads.
+        metadata = build_metadata(candidate, acquired.duration)
+        hook = source_hook(candidate) or metadata.title
         final_path.parent.mkdir(parents=True, exist_ok=True)
-        _shutil.copyfile(acquired.video_path, final_path)
+        apply_original_edit(
+            settings,
+            acquired.video_path,
+            final_path,
+            hook=hook,
+        )
+        final_duration = probe_media(final_path, settings.ffprobe).duration
         gate = None
 
-        metadata = build_metadata(candidate, acquired.duration)
         outcome = upload_all(final_path, metadata, settings, env=env)
         effective_dry_run = not outcome.any_uploaded
         if not effective_dry_run:
@@ -680,7 +687,7 @@ def _process_candidate(
             source=candidate,
             mode=mode,
             style="original",
-            duration=acquired.duration,
+            duration=final_duration,
             gate=gate,
             uploads=outcome.results,
             errors=outcome.errors,
@@ -691,7 +698,7 @@ def _process_candidate(
             source=candidate,
             final_path=final_path,
             style="original",
-            duration=acquired.duration,
+            duration=final_duration,
             effective_dry_run=effective_dry_run,
             state_dirty=False,
             mode=mode,
@@ -710,9 +717,10 @@ def _process_candidate(
                 record=record,
             )
         log.info(
-            "[DONE] source=%s duration=%.2fs dry_run=%s output=%s",
+            "[DONE] source=%s source_duration=%.2fs output_duration=%.2fs dry_run=%s output=%s",
             candidate.key,
             acquired.duration,
+            final_duration,
             effective_dry_run,
             final_path,
         )
