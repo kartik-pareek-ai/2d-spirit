@@ -15,6 +15,13 @@ PREP_WIDTH = 720
 PREP_HEIGHT = 1280
 DEFAULT_FPS = 24
 
+# Original edit output contract (upload-ready Reels/Shorts).
+EDIT_WIDTH = 720
+EDIT_HEIGHT = 1280
+EDIT_FPS = 30
+INTRO_SECONDS = 2.0
+END_SECONDS = 1.5
+
 
 
 def _env_bool(name: str, default: bool = False) -> bool:
