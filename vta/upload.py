@@ -13,6 +13,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Mapping
+from urllib.parse import urlsplit
 
 import requests
 
@@ -123,9 +124,75 @@ def has_any_upload_credentials(env: Mapping[str, str] | None = None) -> bool:
     return has_youtube_credentials(env) or has_instagram_credentials(env)
 
 
+_EMOJI_RE = re.compile(
+    "["
+    "\U0001F000-\U0001FAFF"
+    "\U00002600-\U000027BF"
+    "\U0001F1E6-\U0001F1FF"
+    "\U0000FE0F\U0000200D\U000020E3"
+    "\U00002B00-\U00002BFF"
+    "\U00002190-\U000021FF"
+    "\U00002300-\U000023FF"
+    "]"
+)
+_HASHTAG_RE = re.compile(r"#[\w\u0900-\u097F]+", re.UNICODE)
+_IG_RESERVED_SEGMENTS = {
+    "accounts",
+    "direct",
+    "explore",
+    "p",
+    "reel",
+    "reels",
+    "stories",
+    "tv",
+}
+
+
 def _is_placeholder_credit(text: str) -> bool:
     """True for yt-dlp's fallback title like 'Video by username'."""
     return bool(re.match(r"^video by\s+@?[\w.\-]+$", str(text or "").strip(), re.IGNORECASE))
+
+
+def strip_emojis(text: str) -> str:
+    """Remove emoji characters and collapse whitespace, keeping Devanagari."""
+    cleaned = _EMOJI_RE.sub("", str(text or ""))
+    return " ".join(cleaned.split())
+
+
+def instagram_username_from_url(url: str) -> str:
+    """Extract the username from an Instagram reel/post/profile URL.
+
+    Supports instagram.com/<username>/reel/<code>/, /reels/<code>/, /p/<code>/
+    and plain profile URLs. Usernames may contain dots and underscores.
+    """
+    text = str(url or "").strip()
+    if not text:
+        return ""
+    if "://" not in text:
+        text = "https://" + text
+    try:
+        parts = urlsplit(text)
+    except ValueError:
+        return ""
+    host = (parts.hostname or "").lower()
+    if host != "instagram.com" and not host.endswith(".instagram.com"):
+        return ""
+    segments = [segment for segment in parts.path.split("/") if segment]
+    if not segments:
+        return ""
+    username = segments[0]
+    if username.lower() in _IG_RESERVED_SEGMENTS:
+        return ""
+    if not re.fullmatch(r"[A-Za-z0-9._]+", username):
+        return ""
+    if len(segments) >= 3:
+        media_type = segments[1].lower()
+        if media_type not in {"reel", "reels", "p", "tv"}:
+            return ""
+        return username
+    if len(segments) == 1:
+        return username
+    return ""
 
 
 def _credit_text(credit: str) -> str:
@@ -135,7 +202,64 @@ def _credit_text(credit: str) -> str:
     if text.lower().startswith(prefix):
         text = text[len(prefix):].strip()
         return f"Credit: {text}" if text else ""
+    match = re.match(r"^video by\s+(.+)$", text, re.IGNORECASE)
+    if match:
+        who = match.group(1).strip()
+        if re.fullmatch(r"@?[\w.\-]+", who):
+            return f"Credit: @{who.lstrip('@')}"
     return text
+
+
+def _caption_text(source: SourceItem) -> str:
+    """Return the source caption for metadata, skipping yt-dlp placeholders."""
+    for attr in ("description", "title"):
+        text = str(getattr(source, attr, "") or "").strip()
+        if text and not _is_placeholder_credit(text):
+            return text
+    return ""
+
+
+def caption_hook(source: SourceItem) -> str:
+    """First caption line with emoji removed; used as title and intro card text."""
+    for attr in ("description", "title"):
+        text = str(getattr(source, attr, "") or "").strip()
+        if not text or _is_placeholder_credit(text):
+            continue
+        for raw_line in text.splitlines():
+            line = strip_emojis(raw_line)
+            if line:
+                return line
+    return ""
+
+
+def source_hook(source: SourceItem) -> str:
+    """Public alias for the hook line used by the edit step."""
+    return caption_hook(source)
+
+
+def _source_hashtags(source: SourceItem) -> list[str]:
+    """Hashtags from the source caption, excluding YouTube/IG cross tags."""
+    text = _caption_text(source)
+    tags: list[str] = []
+    seen: set[str] = set()
+    for tag in _HASHTAG_RE.findall(text):
+        lowered = tag.lower()
+        if lowered in {"#shorts", "#reels"} or lowered in seen:
+            continue
+        seen.add(lowered)
+        tags.append(tag)
+    return tags
+
+
+def _credit_for_source(source: SourceItem) -> str:
+    credit_text = _credit_text(source.credit) if source.credit else ""
+    if credit_text:
+        return credit_text
+    for candidate in (source.page_url, source.url):
+        username = instagram_username_from_url(candidate)
+        if username:
+            return f"Credit: @{username}"
+    return ""
 
 
 def build_metadata(
@@ -150,6 +274,7 @@ def build_metadata(
         style_display = ""
     if duration is None:
         duration = 0.0
+    hook = caption_hook(source)
     if source.kind == "stock" and source.query:
         query_title = source.query.strip().title()
         if query_title.lower().startswith("anime "):
@@ -157,29 +282,21 @@ def build_metadata(
         else:
             title = f"Anime {query_title} #Shorts"
     else:
-        title = (getattr(source, "title", "") or "").strip()
-        if _is_placeholder_credit(title):
-            title = ""
-        title = title or "Anime Style Edit #Shorts"
+        title = hook
+        if not title:
+            fallback_title = strip_emojis(getattr(source, "title", ""))
+            if not _is_placeholder_credit(fallback_title):
+                title = fallback_title
+        # Queue reposts must never get the generic placeholder title.
+        title = title or "Anime Short"
     title = title[:100]
 
-    credit_text = _credit_text(source.credit) if source.credit else ""
+    credit_text = _credit_for_source(source)
     source_lines: list[str] = []
     if source.page_url and source.kind == "stock":
         source_lines.append(source.page_url)
-    # Queue sources never expose the source/reel link. When no credit was
-    # supplied but the page URL points at Instagram, derive a profile credit.
-    if source.kind == "queue" and not str(source.credit or "").strip() and source.page_url:
-        page_url = str(source.page_url)
-        if "instagram.com" in page_url.lower():
-            segment = page_url.split("?")[0].rstrip("/").rsplit("/", 1)[-1]
-            if segment:
-                credit_text = f"Credit: @{segment}"
-    credit_line = "\n".join([credit_text, *source_lines]).strip()
 
-    original_text = str(getattr(source, "description", "") or getattr(source, "title", "") or "").strip()
-    if _is_placeholder_credit(original_text):
-        original_text = ""
+    original_text = _caption_text(source)
     if original_text and original_text == title:
         # avoid duplicating the title when no separate caption exists
         original_text = ""
@@ -194,13 +311,14 @@ def build_metadata(
     desc_parts.append("#shorts #reels")
     description = "\n\n".join(desc_parts)[:5000]
 
-    caption_parts: list[str] = [title, ""]
-    if original_text:
-        caption_parts.append(original_text)
-    caption_parts.append("#shorts #reels")
-    if credit_line and credit_text not in "\n".join(caption_parts):
-        # Credit is the very last line of the Instagram caption.
-        caption_parts.append(credit_line)
+    # Instagram caption: hook line, source hashtags, blank line, credit last.
+    caption_lines: list[str] = [hook or title]
+    hashtags = _source_hashtags(source)
+    if hashtags:
+        caption_lines.append(" ".join(hashtags))
+    caption_parts = ["\n".join(caption_lines)]
+    if credit_text:
+        caption_parts.append(credit_text)
     caption = "\n\n".join(caption_parts)[:2200]
     return UploadMetadata(title=title, description=description, caption=caption, tags=list(YOUTUBE_TAGS))
 
